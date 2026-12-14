@@ -1,0 +1,2809 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RunBucket TH — Running Calendar & Course Explorer</title>
+
+  <!-- Fonts: Inter + Noto Sans Thai -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans Thai', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              400: '#fb923c',
+              500: '#FF5500',
+              600: '#ea580c',
+              700: '#c2410c',
+            },
+            surface: {
+              bg: '#0A0A0A',
+              nav: '#111111',
+              card: '#161616',
+              elevated: '#1E1E1E',
+              border: '#2A2A2A',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Leaflet 1.9.4 (Open-Source Map) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Chart.js 4.4 (Elevation Profile) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- Marked.js (Markdown Renderer for Course_MD) -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans Thai', sans-serif;
+      background-color: #0A0A0A;
+      color: #FFFFFF;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Leaflet Custom Pins */
+    .custom-race-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      background: #FF5500;
+      color: #FFFFFF;
+      font-weight: 800;
+      font-size: 10px;
+      border: 2.5px solid #FFFFFF;
+      box-shadow: 0 0 16px rgba(255, 85, 0, 0.7);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    .custom-race-pin:hover {
+      transform: scale(1.18);
+      background: #FFFFFF;
+      color: #0A0A0A;
+      border-color: #FF5500;
+    }
+    .start-finish-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 9px;
+      border-radius: 9999px;
+      color: #FFFFFF;
+      font-weight: 800;
+      font-size: 10px;
+      letter-spacing: 0.05em;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 3px 12px rgba(0, 0, 0, 0.75);
+      white-space: nowrap;
+    }
+
+    /* Animated Runner Marker */
+    .runner-anim-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: 4px solid #FF5500;
+      box-shadow: 0 0 0 6px rgba(255, 85, 0, 0.35), 0 0 18px rgba(255, 85, 0, 0.9);
+      animation: runnerPulse 1.2s ease-in-out infinite;
+    }
+    @keyframes runnerPulse {
+      0%, 100% { box-shadow: 0 0 0 4px rgba(255, 85, 0, 0.45), 0 0 16px rgba(255, 85, 0, 0.9); }
+      50% { box-shadow: 0 0 0 10px rgba(255, 85, 0, 0.12), 0 0 22px rgba(255, 85, 0, 1); }
+    }
+
+    /* Dark Mode Overrides for Leaflet */
+    .leaflet-container {
+      font-family: 'Inter', 'Noto Sans Thai', sans-serif;
+      background: #0A0A0A;
+      z-index: 10;
+    }
+    .leaflet-popup-content-wrapper,
+    .leaflet-popup-tip {
+      background: #161616 !important;
+      color: #FFFFFF !important;
+      border: 1px solid #2A2A2A;
+      border-radius: 14px !important;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.8) !important;
+    }
+    .leaflet-popup-content { margin: 14px 16px !important; }
+    .leaflet-popup-close-button { color: #A1A1AA !important; top: 8px !important; right: 8px !important; }
+    .leaflet-popup-close-button:hover { color: #FFFFFF !important; }
+    .leaflet-control-zoom a {
+      background-color: #161616 !important;
+      color: #FFFFFF !important;
+      border-color: #2A2A2A !important;
+    }
+    .leaflet-control-zoom a:hover {
+      background-color: #242424 !important;
+      color: #FF5500 !important;
+    }
+    .leaflet-control-attribution {
+      background: rgba(17, 17, 17, 0.85) !important;
+      color: #71717A !important;
+    }
+    .leaflet-control-attribution a { color: #FF5500 !important; }
+
+    /* Free Esri Street Map Dark Mode Filter (No API Key, Works in Preview & Local) */
+    .esri-dark-tiles {
+      filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(60%);
+    }
+
+    /* Dark Mode Styling for Leaflet Layer Switcher */
+    .leaflet-control-layers {
+      background: #161616 !important;
+      color: #FFFFFF !important;
+      border: 1px solid #2A2A2A !important;
+      border-radius: 12px !important;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7) !important;
+    }
+    .leaflet-control-layers-toggle {
+      filter: invert(100%) brightness(120%);
+    }
+    .leaflet-control-layers-expanded {
+      padding: 8px 12px !important;
+      font-size: 12px !important;
+      font-weight: 600 !important;
+    }
+    .leaflet-control-layers label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      color: #E4E4E7;
+    }
+    .leaflet-control-layers-selector {
+      accent-color: #FF5500;
+    }
+
+    /* Dark-mode Markdown Typography for Course_MD */
+    .md-content h1 { font-size: 1.35rem; font-weight: 800; color: #FFFFFF; margin-top: 0.5rem; margin-bottom: 0.75rem; }
+    .md-content h2 { font-size: 1.125rem; font-weight: 800; color: #FF5500; margin-top: 1.5rem; margin-bottom: 0.65rem; padding-bottom: 0.35rem; border-bottom: 1px solid #2A2A2A; }
+    .md-content h3 { font-size: 0.975rem; font-weight: 700; color: #FFFFFF; margin-top: 1.1rem; margin-bottom: 0.4rem; }
+    .md-content p { font-size: 0.875rem; line-height: 1.7; color: #D4D4D8; margin-bottom: 0.75rem; }
+    .md-content ul { list-style-type: disc; padding-left: 1.25rem; margin-bottom: 0.9rem; space-y: 0.35rem; }
+    .md-content ol { list-style-type: decimal; padding-left: 1.25rem; margin-bottom: 0.9rem; }
+    .md-content li { font-size: 0.875rem; line-height: 1.65; color: #D4D4D8; margin-bottom: 0.35rem; }
+    .md-content strong { color: #FFFFFF; font-weight: 700; }
+    .md-content hr { border-color: #2A2A2A; margin: 1.25rem 0; }
+    .md-content blockquote { border-left: 3px solid #FF5500; background: rgba(255, 85, 0, 0.08); padding: 0.75rem 1rem; border-radius: 0 0.75rem 0.75rem 0; margin: 1rem 0; color: #E4E4E7; }
+    .md-content code { background: #1E1E1E; color: #fb923c; padding: 0.125rem 0.35rem; border-radius: 0.35rem; font-size: 0.8rem; }
+  </style>
+</head>
+<body class="bg-surface-bg text-white antialiased min-h-screen flex flex-col selection:bg-brand-500 selection:text-white">
+
+  <!-- =====================================================================
+       TOAST NOTIFICATION (No alert() or confirm())
+  ====================================================================== -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[1000] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- =====================================================================
+       TOP HEADER BAR & SHARED FILTER BAR
+  ====================================================================== -->
+  <header class="sticky top-0 z-30 bg-surface-nav/95 backdrop-blur border-b border-surface-border">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <!-- Brand Logo -->
+      <button id="brandHomeBtn" class="flex items-center gap-2.5 text-left group focus:outline-none flex-shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-brand-500 text-white flex items-center justify-center shadow-lg shadow-brand-500/25 group-hover:bg-brand-600 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+          </svg>
+        </div>
+        <div class="leading-none">
+          <span class="font-black text-sm sm:text-base tracking-tight text-white block">
+            RUNBUCKET <span class="text-brand-500">TH</span>
+          </span>
+          <span class="text-[10px] font-medium text-zinc-400 hidden sm:block mt-0.5">Race Calendar & Course Explorer</span>
+        </div>
+      </button>
+
+      <!-- Center Segmented View Switcher: Map | Calendar | List -->
+      <nav aria-label="View Switcher" class="inline-flex items-center bg-surface-card p-1 rounded-xl border border-surface-border">
+        <button data-view="map" class="view-tab px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>
+          <span>Map</span>
+        </button>
+        <button data-view="calendar" class="view-tab px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+          <span>Calendar</span>
+        </button>
+        <button data-view="list" class="view-tab px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
+          <span>List</span>
+        </button>
+      </nav>
+
+      <!-- Right Controls: Data Status Badge + Refresh + Settings -->
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+        <span id="dataSourceBadge" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border bg-amber-500/15 text-amber-400 border-amber-500/30">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+          DEMO MODE
+        </span>
+        <button id="refreshDataBtn" title="Refresh Data" class="p-2 rounded-xl bg-surface-card border border-surface-border text-zinc-400 hover:text-white hover:border-zinc-500 transition">
+          <svg id="refreshIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+        <button id="openSettingsBtn" title="Connect Google Sheets & Drive" class="p-2 rounded-xl bg-surface-card border border-surface-border text-zinc-400 hover:text-brand-500 hover:border-brand-500/50 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Shared Filter Bar (Hidden in Race Detail View) -->
+    <div id="filterBar" class="border-t border-surface-border bg-surface-nav">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <div class="relative min-w-[180px] sm:min-w-[220px] flex-shrink-0">
+          <svg class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input id="filterSearch" type="text" placeholder="ค้นหาชื่องาน, เมือง, ซีรีส์..." class="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-surface-card border border-surface-border rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 transition" />
+        </div>
+
+        <select id="filterCountry" class="px-3 py-1.5 text-xs sm:text-sm bg-surface-card border border-surface-border rounded-lg text-zinc-200 focus:outline-none focus:ring-1 focus:ring-brand-500 flex-shrink-0">
+          <option value="">All Countries</option>
+        </select>
+
+        <select id="filterDistance" class="px-3 py-1.5 text-xs sm:text-sm bg-surface-card border border-surface-border rounded-lg text-zinc-200 focus:outline-none focus:ring-1 focus:ring-brand-500 flex-shrink-0">
+          <option value="">All Distances</option>
+          <option value="42K">42K (Marathon)</option>
+          <option value="21K">21K (Half)</option>
+          <option value="10K">10K (Mini)</option>
+          <option value="5K">5K (Fun Run)</option>
+        </select>
+
+        <select id="filterLandscape" class="px-3 py-1.5 text-xs sm:text-sm bg-surface-card border border-surface-border rounded-lg text-zinc-200 focus:outline-none focus:ring-1 focus:ring-brand-500 flex-shrink-0">
+          <option value="">All Landscapes</option>
+          <option value="City">City</option>
+          <option value="Scenic">Scenic</option>
+          <option value="Coastal">Coastal</option>
+          <option value="Night">Night</option>
+          <option value="Nature/Park">Nature/Park</option>
+          <option value="Desert/Adventure">Desert/Adventure</option>
+        </select>
+
+        <select id="filterRegType" class="px-3 py-1.5 text-xs sm:text-sm bg-surface-card border border-surface-border rounded-lg text-zinc-200 focus:outline-none focus:ring-1 focus:ring-brand-500 flex-shrink-0">
+          <option value="">All Reg Types</option>
+          <option value="FCFS">FCFS</option>
+          <option value="Lotto">Lotto</option>
+          <option value="Time Qualifier">Time Qualifier</option>
+        </select>
+
+        <select id="filterStatus" class="px-3 py-1.5 text-xs sm:text-sm bg-surface-card border border-surface-border rounded-lg text-zinc-200 focus:outline-none focus:ring-1 focus:ring-brand-500 flex-shrink-0">
+          <option value="">All Status</option>
+          <option value="Bucket List">Bucket List</option>
+          <option value="Ballot">Ballot</option>
+          <option value="Registered">Registered</option>
+          <option value="Done">Done</option>
+        </select>
+
+        <button id="resetFiltersBtn" class="px-3 py-1.5 text-xs sm:text-sm font-semibold text-zinc-400 hover:text-brand-500 hover:bg-surface-card rounded-lg transition flex-shrink-0">
+          Reset
+        </button>
+
+        <span id="raceCountBadge" class="ml-auto text-xs font-bold text-brand-500 px-2.5 py-1 rounded-full bg-surface-card border border-surface-border flex-shrink-0">6 races</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       MAIN VIEWS CONTAINER
+  ====================================================================== -->
+  <main class="flex-1 flex flex-col relative bg-surface-bg">
+
+    <!-- 1. MAP VIEW -->
+    <section id="view-map" class="relative w-full flex-1 min-h-[calc(100vh-118px)]">
+      <div id="leafletMap" class="w-full h-[calc(100vh-118px)]"></div>
+
+      <!-- Floating Active Course HUD (Bottom-Left) -->
+      <div id="mapRouteHUD" class="hidden absolute bottom-4 left-4 right-4 sm:left-5 sm:right-auto sm:w-[430px] max-h-[75vh] overflow-y-auto no-scrollbar z-[400] bg-surface-card/95 backdrop-blur-md rounded-2xl shadow-2xl border border-brand-500/40 p-4">
+        <!-- Injected dynamically -->
+      </div>
+    </section>
+
+    <!-- 2. CALENDAR VIEW -->
+    <section id="view-calendar" class="hidden max-w-5xl w-full mx-auto px-4 sm:px-6 py-8">
+      <div class="mb-6">
+        <h1 class="text-2xl font-black text-white tracking-tight">Race <span class="text-brand-500">Calendar</span></h1>
+        <p class="text-sm text-zinc-400 mt-1">เรียงตามลำดับเดือนและปี พร้อมวันเปิด–ปิดรับสมัคร</p>
+      </div>
+      <div id="calendarContainer" class="space-y-8"></div>
+    </section>
+
+    <!-- 3. LIST VIEW -->
+    <section id="view-list" class="hidden max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
+      <div class="mb-6">
+        <h1 class="text-2xl font-black text-white tracking-tight">All <span class="text-brand-500">Races</span></h1>
+        <p class="text-sm text-zinc-400 mt-1">คลิกที่การ์ดเพื่อดูรายละเอียดสนาม สถิติ Benchmarks และวิเคราะห์เส้นทางจาก GPX</p>
+      </div>
+      <div id="listContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+    </section>
+
+    <!-- 4. RACE DETAIL VIEW -->
+    <section id="view-detail" class="hidden max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <div id="detailContainer"></div>
+    </section>
+
+  </main>
+
+  <!-- =====================================================================
+       SETTINGS MODAL: CONNECT GOOGLE SHEETS & DRIVE
+  ====================================================================== -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-[900] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="bg-surface-card border border-surface-border rounded-3xl max-w-lg w-full p-6 shadow-2xl">
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-white">Connect <span class="text-brand-500">Google Sheets & Drive</span></h2>
+          <p class="text-xs text-zinc-400 mt-0.5">เชื่อมต่อกับ Google Apps Script Web App URL เพื่อดึงข้อมูลจริง</p>
+        </div>
+        <button id="closeSettingsBtn" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-surface-elevated transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label for="apiUrlInput" class="block text-xs font-bold text-zinc-300 mb-1.5">Google Apps Script Web App URL <span class="text-brand-500">(ลงท้ายด้วย /exec)</span></label>
+          <input id="apiUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 text-sm bg-surface-bg border border-surface-border rounded-xl text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500" />
+          <div id="sheetsUrlWarning" class="hidden mt-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-300 leading-relaxed">
+            <strong>พบลิงก์ Google Sheets:</strong> ลิงก์ Google Sheets โดยตรงไม่สามารถอ่านไฟล์ GPX/Markdown จาก Google Drive ได้ กรุณานำลิงก์ <strong>Google Apps Script Web App URL</strong> (<code>https://script.google.com/macros/s/.../exec</code>) มาวางแทน *(ระบบจะพยายามดึงเฉพาะตารางจากชีตแบบ CSV ให้ชั่วคราว)*
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-surface-bg border border-surface-border p-3.5 text-xs text-zinc-400 space-y-1.5 leading-relaxed">
+          <div class="font-bold text-zinc-200">วิธีเชื่อมต่อกับ Code.gs:</div>
+          <p>1. เปิด Google Sheets <strong>Running Bucket List</strong> &rarr; เมนู <em>Extensions &gt; Apps Script</em></p>
+          <p>2. วางโค้ด <code class="text-brand-400">Code.gs</code> แล้วกด Deploy เป็น <strong>Web App</strong> (Execute as: <em>Me</em>, Access: <em>Anyone</em>)</p>
+          <p>3. ก๊อปปี้ลิงก์ <code class="text-brand-400">https://script.google.com/macros/s/.../exec</code> มาวางในช่องด้านบน</p>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+          <button id="resetDemoBtn" class="px-4 py-2.5 rounded-xl bg-surface-elevated border border-surface-border text-xs font-bold text-zinc-300 hover:text-white transition">
+            Reset to Demo
+          </button>
+          <button id="saveApiBtn" class="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-xs font-bold text-white shadow-lg shadow-brand-500/25 transition">
+            Save & Connect
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       APPLICATION SCRIPT
+  ====================================================================== -->
+  <script>
+    /**
+     * =========================================================================
+     * CONFIGURATION
+     * Paste your deployed Google Apps Script Web App URL here for GitHub Pages
+     * =========================================================================
+     */
+    const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbwuVIA6_HWd1fSdQYXbeMkzyRCXWvPyZNhJ9xnpKvgpB15sLctMUhf6auDq6g4OLfxO/exec';
+    const STORAGE_KEY_API = 'runbucket_api_url';
+
+    const ROUTE_COLORS = {
+      '42K': '#FF5500', // Orange
+      '21K': '#00D4FF', // Cyan
+      '10K': '#22C55E', // Emerald Green
+      '5K':  '#FACC15'  // Yellow
+    };
+    const DISTANCE_ORDER = ['42K', '21K', '10K', '5K'];
+
+    /**
+     * =========================================================================
+     * BUILT-IN FALLBACK DEMO DATA (Multi-distance Races + Benchmarks)
+     * =========================================================================
+     */
+    const DEMO_EVENTS = [
+      {
+        Event_ID: 'EVT-000',
+        Event_Name: 'Amazing Thailand Marathon Bangkok',
+        Series: 'World Athletics Road Race',
+        Race_Date: '2026-11-29',
+        City: 'สนามหลวง กรุงเทพฯ',
+        Country: 'Thailand',
+        Lat: 13.7557,
+        Lng: 100.4930,
+        My_Status: 'Registered',
+        '42K': true, '21K': true, '10K': true, '5K': false,
+        Distances: '42K, 21K, 10K',
+        Currency: 'THB',
+        Price_42K: 1500, Price_21K: 1100, Price_10K: 800, Price_5K: '',
+        Price_Summary: '42K: 1,500 | 21K: 1,100 | 10K: 800 (THB)',
+        Labels: 'WA Label',
+        Landscape: 'City',
+        Course_Type: 'Loop',
+        Avg_Temp_C: '24–29',
+        Weather_Note: 'อากาศเช้าเย็นสบายช่วงปล่อยตัว 02:00–06:00 น. แดดเริ่มแรงหลัง 07:30 น.',
+        Reg_Type: 'FCFS',
+        Reg_Open_Date: '2026-06-01',
+        Reg_Close_Date: '2026-09-30',
+        Organizer: 'Thailand Tri-League',
+        Reg_URL: 'https://amazingthailandmarathonbkk.com/',
+        Official_URL: 'https://amazingthailandmarathonbkk.com/',
+        GPX_42K: 'EVT-000_42k.gpx',
+        GPX_21K: 'EVT-000_21k.gpx',
+        GPX_10K: 'EVT-000_10k.gpx',
+        GPX_5K: '',
+        About_Race: 'งานวิ่งมาราธอนเมืองหลวงรายการใหญ่ที่สุดของไทย ปล่อยตัวและเข้าเส้นชัยบริเวณสนามหลวง ผ่านแลนด์มาร์กสำคัญของกรุงเทพฯ ทั้งสะพานพระปิ่นเกล้า สะพานพระราม 8 และถนนราชดำเนิน',
+        Course_MD: 'EVT-000_course.md',
+        Cover_Image: ''
+      },
+      {
+        Event_ID: 'EVT-001',
+        Event_Name: 'ซีนิคฮาล์ฟมาราธอนระยอง',
+        Series: 'Scenic Thailand Marathon',
+        Race_Date: '2027-08-08',
+        City: 'แหลมเจริญ ระยอง',
+        Country: 'Thailand',
+        Lat: 12.6568,
+        Lng: 101.2752,
+        My_Status: 'Bucket List',
+        '42K': false, '21K': true, '10K': true, '5K': false,
+        Distances: '21K, 10K',
+        Currency: 'THB',
+        Price_42K: '', Price_21K: '', Price_10K: '', Price_5K: '',
+        Price_Summary: '21K: TBA | 10K: TBA (THB)',
+        Labels: 'Road Race Label',
+        Landscape: 'Coastal',
+        Course_Type: 'Loop',
+        Avg_Temp_C: '26–30',
+        Weather_Note: 'อากาศชื้น มีโอกาสฝนตกช่วงเช้า และมีลมทะเลต้านช่วงวิ่งเลียบหาด',
+        Reg_Type: 'FCFS',
+        Reg_Open_Date: '',
+        Reg_Close_Date: '',
+        Organizer: 'RaceUp Work',
+        Reg_URL: 'https://scenicmarathon.com/event?event=RSMH',
+        Official_URL: 'https://scenicmarathon.com/event?event=RSMH',
+        GPX_42K: '',
+        GPX_21K: 'EVT-001_21k_26.gpx',
+        GPX_10K: 'EVT-001_10k_26.gpx',
+        GPX_5K: '',
+        About_Race: 'งานวิ่งเลียบชายหาดแหลมเจริญ–หาดแสงจันทร์ จ.ระยอง ในซีรีส์ Scenic Thailand Marathon มาตรฐาน Road Race Label เส้นทางทางราบเปิดโล่งริมทะเล บรรยากาศดี เหมาะทั้งสายล่ารางวัล Top 100 และนักวิ่งที่ชอบวิวทะเล',
+        Course_MD: 'EVT-001_course.md',
+        Cover_Image: ''
+      },
+      {
+        Event_ID: 'EVT-002',
+        Event_Name: 'ซีนิคฮาล์ฟมาราธอนจันทบุรี',
+        Series: 'Scenic Thailand Marathon',
+        Race_Date: '2027-06-06',
+        City: 'อ่าวคุ้งกระเบน จันทบุรี',
+        Country: 'Thailand',
+        Lat: 12.6090,
+        Lng: 101.8767,
+        My_Status: 'Bucket List',
+        '42K': false, '21K': true, '10K': true, '5K': true,
+        Distances: '21K, 10K, 5K',
+        Currency: 'THB',
+        Price_42K: '', Price_21K: '', Price_10K: '', Price_5K: '',
+        Price_Summary: '21K: TBA | 10K: TBA | 5K: TBA (THB)',
+        Labels: 'Road Race Label',
+        Landscape: 'Coastal',
+        Course_Type: 'Loop',
+        Avg_Temp_C: '25–29',
+        Weather_Note: 'ต้นฤดูฝน ความชื้นสูง มีโอกาสฝนโปรยยามเช้า แต่ลมเย็นและวิวสวยมาก',
+        Reg_Type: 'FCFS',
+        Reg_Open_Date: '2026-12-15',
+        Reg_Close_Date: '',
+        Organizer: 'RaceUp Work',
+        Reg_URL: 'https://scenicmarathon.com/event?event=CSMH',
+        Official_URL: 'https://scenicmarathon.com/event?event=CSMH',
+        GPX_42K: '',
+        GPX_21K: 'EVT-002_21k_26.gpx',
+        GPX_10K: 'EVT-002_10k_26.gpx',
+        GPX_5K: 'EVT-002_5k_26.gpx',
+        About_Race: 'สนามวิ่งถนนเฉลิมบูรพาชลทิต ผ่านอ่าวคุ้งกระเบนและจุดชมวิวเนินนางพญา จ.จันทบุรี โดดเด่นด้วยเส้นทาง Rolling Hills ริมหน้าผาทะเลที่สวยงามที่สุดแห่งหนึ่งของไทย',
+        Course_MD: 'EVT-002_course.md',
+        Cover_Image: ''
+      },
+      {
+        Event_ID: 'EVT-003',
+        Event_Name: 'Petra Desert Marathon',
+        Series: 'Albatros Adventure Marathons',
+        Race_Date: '2027-09-04',
+        City: 'Petra',
+        Country: 'Jordan',
+        Lat: 30.3217,
+        Lng: 35.4614,
+        My_Status: 'Bucket List',
+        '42K': true, '21K': true, '10K': false, '5K': false,
+        Distances: '42K, 21K',
+        Currency: 'USD',
+        Price_42K: 1800, Price_21K: 1800, Price_10K: '', Price_5K: '',
+        Price_Summary: '42K: 1,800 | 21K: 1,800 (USD)',
+        Labels: 'Adventure Marathon',
+        Landscape: 'Desert/Adventure',
+        Course_Type: 'Point-to-Point',
+        Avg_Temp_C: '17–28',
+        Weather_Note: 'อากาศแห้งมาก แดดจัดและอุณหภูมิพุ่งเร็วหลัง 08:30 น. แทบไม่มีร่มเงา',
+        Reg_Type: 'FCFS',
+        Reg_Open_Date: '2026-12-01',
+        Reg_Close_Date: '2027-08-01',
+        Organizer: 'Albatros Adventure',
+        Reg_URL: 'https://petra-desert-marathon.com/',
+        Official_URL: 'https://petra-desert-marathon.com/',
+        GPX_42K: 'EVT-003_42k.gpx',
+        GPX_21K: 'EVT-003_21k.gpx',
+        GPX_10K: '',
+        GPX_5K: '',
+        About_Race: 'มาราธอนผจญภัยสุดไอคอนิกในเมืองโบราณเพตรา ประเทศจอร์แดน ปล่อยตัวผ่านหุบเขา Siq และหน้าวิหาร Al-Khazneh ก่อนไต่ระดับเข้าสู่เส้นทางทะเลทรายและภูเขาหินที่ท้าทายที่สุดสนามหนึ่งของโลก',
+        Course_MD: 'EVT-003_course.md',
+        Cover_Image: ''
+      },
+      {
+        Event_ID: 'EVT-026',
+        Event_Name: 'Tokyo Marathon',
+        Series: 'World Marathon Majors',
+        Race_Date: '2027-03-27',
+        City: 'Tokyo',
+        Country: 'Japan',
+        Lat: 35.6899,
+        Lng: 139.6923,
+        My_Status: 'Ballot',
+        '42K': true, '21K': false, '10K': false, '5K': false,
+        Distances: '42K',
+        Currency: 'USD',
+        Price_42K: 230, Price_21K: '', Price_10K: '', Price_5K: '',
+        Price_Summary: '42K: 230 (USD)',
+        Labels: 'World Major',
+        Landscape: 'City',
+        Course_Type: 'Point-to-Point',
+        Avg_Temp_C: '7–13',
+        Weather_Note: 'อากาศเย็นสบายเหมาะกับการทำ PB มาก อาจมีลมเย็นช่วงออกสตาร์ทที่ชินจูกุ',
+        Reg_Type: 'Lotto',
+        Reg_Open_Date: '2026-08-14',
+        Reg_Close_Date: '2026-08-28',
+        Organizer: 'Tokyo Marathon Foundation',
+        Reg_URL: 'https://www.marathon.tokyo/en/',
+        Official_URL: 'https://www.marathon.tokyo/en/',
+        GPX_42K: 'EVT-026_42k.gpx',
+        GPX_21K: '',
+        GPX_10K: '',
+        GPX_5K: '',
+        About_Race: 'หนึ่งใน 6 สนาม World Marathon Majors ปล่อยตัวจากศาลาว่าการกรุงโตเกียว (Shinjuku) ผ่านย่านสำคัญอย่าง Asakusa, Ginza และเข้าเส้นชัยที่หน้าสถานีโตเกียว เส้นทางเรียบมากและอากาศเย็นเหมาะกับการทำเวลา',
+        Course_MD: 'EVT-026_course.md',
+        Cover_Image: ''
+      },
+      {
+        Event_ID: 'EVT-067',
+        Event_Name: 'Chicago Marathon',
+        Series: 'World Marathon Majors',
+        Race_Date: '2027-10-10',
+        City: 'Chicago',
+        Country: 'USA',
+        Lat: 41.8809,
+        Lng: -87.6207,
+        My_Status: 'Ballot',
+        '42K': true, '21K': false, '10K': false, '5K': false,
+        Distances: '42K',
+        Currency: 'USD',
+        Price_42K: 260, Price_21K: '', Price_10K: '', Price_5K: '',
+        Price_Summary: '42K: 260 (USD)',
+        Labels: 'World Major',
+        Landscape: 'City',
+        Course_Type: 'Point-to-Point',
+        Avg_Temp_C: '9–15',
+        Weather_Note: 'อากาศเย็นกำลังดี แต่ระวังลมแรงจากทะเลสาบมิชิแกนในบางช่วง',
+        Reg_Type: 'Lotto',
+        Reg_Open_Date: '2026-10-08',
+        Reg_Close_Date: '2026-10-29',
+        Organizer: 'Bank of America Chicago Marathon',
+        Reg_URL: 'https://www.chicagomarathon.com',
+        Official_URL: 'https://www.chicagomarathon.com',
+        GPX_42K: 'EVT-067_42k.gpx',
+        GPX_21K: '',
+        GPX_10K: '',
+        GPX_5K: '',
+        About_Race: 'สนาม World Marathon Major ที่ขึ้นชื่อว่าเรียบและเร็วที่สุดแห่งหนึ่งของโลก ปล่อยตัวและเข้าเส้นชัยที่ Grant Park วิ่งผ่าน 29 ย่านสำคัญของชิคาโก พร้อมกองเชียร์แน่นตลอดเส้นทาง',
+        Course_MD: 'EVT-067_course.md',
+        Cover_Image: ''
+      },
+      {
+        Event_ID: 'EVT-029',
+        Event_Name: 'Boston Marathon',
+        Series: 'World Marathon Majors',
+        Race_Date: '2027-04-19',
+        City: 'Boston',
+        Country: 'USA',
+        Lat: 42.2298,
+        Lng: -71.5182,
+        My_Status: 'Bucket List',
+        '42K': true, '21K': false, '10K': false, '5K': false,
+        Distances: '42K',
+        Currency: 'USD',
+        Price_42K: '', Price_21K: '', Price_10K: '', Price_5K: '',
+        Price_Summary: '42K: TBA (USD)',
+        Labels: 'World Major',
+        Landscape: 'Scenic',
+        Course_Type: 'Point-to-Point',
+        Avg_Temp_C: '6–13',
+        Weather_Note: 'อากาศแปรปรวนได้ง่ายในเดือนเมษายน มีทั้งลมส่งและลมต้าน ควรเตรียมรับมืออากาศเย็นหรือฝน',
+        Reg_Type: 'Lotto',
+        Reg_Open_Date: '2026-09-11',
+        Reg_Close_Date: '2026-09-18',
+        Organizer: 'B.A.A.',
+        Reg_URL: 'https://www.baa.org/races/boston-marathon/',
+        Official_URL: 'https://www.baa.org/races/boston-marathon/',
+        GPX_42K: 'EVT-029_42k.gpx',
+        GPX_21K: '',
+        GPX_10K: '',
+        GPX_5K: '',
+        About_Race: 'มาราธอนที่เก่าแก่ที่สุดในโลก (Patriots\' Day) เส้นทาง Point-to-Point จาก Hopkinton สู่ Boylston Street โดดเด่นด้วยช่วงลงเนินครึ่งแรกและเนิน Newton Hills รวมถึง Heartbreak Hill อันเลื่องชื่อ',
+        Course_MD: 'EVT-029_course.md',
+        Cover_Image: ''
+      }
+    ];
+
+    const DEMO_BENCHMARKS = [
+      { Event_ID: 'EVT-001', Year: 2026, Distance: '10K', Gender: 'M', AG_Group: '40-44', Top100_Time: '00:51:10', TopAG_Time: '00:37:56', AG_Rank_Cutoff: 'Top 5', Source_URL: '', Note: 'สนามทางราบเลียบหาด' },
+      { Event_ID: 'EVT-001', Year: 2026, Distance: '21K', Gender: 'M', AG_Group: '40-44', Top100_Time: '01:39:34', TopAG_Time: '', AG_Rank_Cutoff: '', Source_URL: '', Note: 'Top 100 รวม' },
+      { Event_ID: 'EVT-002', Year: 2026, Distance: '10K', Gender: 'M', AG_Group: '40-44', Top100_Time: '00:56:03', TopAG_Time: '00:45:17', AG_Rank_Cutoff: 'Top 5', Source_URL: '', Note: 'มีเนินซึม เวลาช้ากว่าระยอง ~4-5 นาที' },
+      { Event_ID: 'EVT-002', Year: 2026, Distance: '21K', Gender: 'M', AG_Group: '40-44', Top100_Time: '01:45:14', TopAG_Time: '', AG_Rank_Cutoff: '', Source_URL: '', Note: 'เนินนางพญา กม. 12' }
+    ];
+
+    /**
+     * =========================================================================
+     * APPLICATION STATE & CACHES
+     * =========================================================================
+     */
+    const state = {
+      apiUrl: localStorage.getItem(STORAGE_KEY_API) || DEFAULT_API_URL || '',
+      isLive: false,
+      isCsvFallback: false,
+      events: [],
+      benchmarks: [],
+      currentView: 'map',
+      previousView: 'map',
+      selectedEventId: null,
+      selectedCourseDistance: null,
+      activeRouteOverlay: null, // { eventId, routes: { [dist]: parsedGpx }, checked: Set<string>, missingNote: string|null }
+      filters: {
+        search: '',
+        country: '',
+        distance: '',
+        landscape: '',
+        regType: '',
+        status: ''
+      }
+    };
+
+    const gpxCache = new Map();     // key: filename -> parsed GPX object
+    const mdCache = new Map();      // key: filename -> markdown string
+    const climateCache = new Map(); // key: `${lat}_${lng}_${mmdd}` -> climate stats
+
+    let mapInstance = null;
+    let pinsLayerGroup = null;
+    let routeLayerGroup = null;
+    let animLayerGroup = null;
+    let elevationChartInstance = null;
+    let mapHudChartInstance = null;
+
+    const animState = {
+      playing: false,
+      dist: null,
+      progress: 0,      // 0..1 along selected distance
+      speed: 1,         // 1x, 3x, 6x
+      followCam: true,
+      rafId: null,
+      lastTs: null,
+      marker: null,
+      trailLine: null
+    };
+
+    /**
+     * =========================================================================
+     * TOAST UTILITY (No alert() / confirm())
+     * =========================================================================
+     */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'border-emerald-500/40 bg-surface-card text-emerald-400',
+        error: 'border-red-500/40 bg-surface-card text-red-400',
+        info: 'border-brand-500/40 bg-surface-card text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    /**
+     * =========================================================================
+     * LIVE GOOGLE APPS SCRIPT API INTEGRATION (+ Graceful Sheets CSV Fallback)
+     * =========================================================================
+     */
+    function isGoogleSheetsUrl(url) {
+      return typeof url === 'string' && url.includes('docs.google.com/spreadsheets');
+    }
+
+    function extractSheetsId(url) {
+      const m = String(url).match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+      return m ? m[1] : null;
+    }
+
+    function parseCsvText(csvText) {
+      const rows = [];
+      let cur = '', inQuotes = false, row = [];
+      for (let i = 0; i < csvText.length; i++) {
+        const ch = csvText[i];
+        const next = csvText[i + 1];
+        if (ch === '"' && inQuotes && next === '"') {
+          cur += '"'; i++;
+        } else if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          row.push(cur); cur = '';
+        } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+          if (ch === '\r' && next === '\n') i++;
+          row.push(cur); cur = '';
+          if (row.some(cell => cell.trim() !== '')) rows.push(row);
+          row = [];
+        } else {
+          cur += ch;
+        }
+      }
+      if (cur !== '' || row.length > 0) {
+        row.push(cur);
+        if (row.some(cell => cell.trim() !== '')) rows.push(row);
+      }
+      if (rows.length < 2) return [];
+      const headers = rows[0].map(h => h.trim());
+      return rows.slice(1).map(r => {
+        const obj = {};
+        headers.forEach((h, idx) => {
+          if (!h) return;
+          const val = (r[idx] || '').trim();
+          if (val === 'TRUE') obj[h] = true;
+          else if (val === 'FALSE') obj[h] = false;
+          else obj[h] = val;
+        });
+        return obj;
+      }).filter(o => o.Event_ID);
+    }
+
+    function updateDataSourceBadge() {
+      const badge = document.getElementById('dataSourceBadge');
+      if (!badge) return;
+      if (state.isLive && !state.isCsvFallback) {
+        badge.className = 'hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>LIVE: Apps Script`;
+      } else if (state.isCsvFallback) {
+        badge.className = 'hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border bg-sky-500/15 text-sky-400 border-sky-500/30';
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>SHEETS CSV ONLY`;
+      } else {
+        badge.className = 'hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border bg-amber-500/15 text-amber-400 border-amber-500/30';
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>DEMO MODE`;
+      }
+    }
+
+    async function loadAppData(showFeedback = false) {
+      const refreshIcon = document.getElementById('refreshIcon');
+      if (refreshIcon) refreshIcon.classList.add('animate-spin');
+
+      if (!state.apiUrl) {
+        state.events = DEMO_EVENTS;
+        state.benchmarks = DEMO_BENCHMARKS;
+        state.isLive = false;
+        state.isCsvFallback = false;
+        updateDataSourceBadge();
+        populateCountryFilter();
+        updateFilteredViews();
+        if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+        if (showFeedback) showToast('กำลังใช้งานโหมด Demo (ข้อมูลตัวอย่าง)', 'info');
+        return;
+      }
+
+      // Detect if user pasted a Google Sheets URL instead of Apps Script Web App URL
+      if (isGoogleSheetsUrl(state.apiUrl)) {
+        const sheetId = extractSheetsId(state.apiUrl);
+        if (sheetId) {
+          try {
+            const evRes = await fetch(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=Events`);
+            if (!evRes.ok) throw new Error(`HTTP ${evRes.status}`);
+            const evCsv = await evRes.text();
+            const parsedEvents = parseCsvText(evCsv).map(e => ({
+              ...e,
+              Lat: parseFloat(e.Lat),
+              Lng: parseFloat(e.Lng)
+            }));
+
+            let parsedBenchmarks = [];
+            try {
+              const bmRes = await fetch(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=Benchmarks`);
+              if (bmRes.ok) parsedBenchmarks = parseCsvText(await bmRes.text());
+            } catch (_) {}
+
+            if (parsedEvents.length > 0) {
+              state.events = parsedEvents;
+              state.benchmarks = parsedBenchmarks;
+              state.isLive = false;
+              state.isCsvFallback = true;
+              gpxCache.clear();
+              mdCache.clear();
+              updateDataSourceBadge();
+              populateCountryFilter();
+              updateFilteredViews();
+              if (state.currentView === 'detail' && state.selectedEventId) renderDetailView();
+              if (showFeedback) {
+                showToast(`โหลดตาราง ${parsedEvents.length} งานจาก Google Sheets (CSV) แล้ว — หากต้องการอ่านไฟล์ GPX/MD จาก Drive กรุณาใส่ Apps Script URL (/exec)`, 'info');
+              }
+              if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+              return;
+            }
+          } catch (csvErr) {
+            console.warn('CSV fallback failed:', csvErr);
+          }
+        }
+        state.events = DEMO_EVENTS;
+        state.benchmarks = DEMO_BENCHMARKS;
+        state.isLive = false;
+        state.isCsvFallback = false;
+        updateDataSourceBadge();
+        populateCountryFilter();
+        updateFilteredViews();
+        showToast('ลิงก์ Google Sheets ไม่สามารถอ่านไฟล์ GPX/MD ได้ กรุณาใส่ลิงก์ Google Apps Script Web App (/exec) ใน Settings', 'error');
+        if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+        return;
+      }
+
+      // Standard Apps Script Web App URL (?action=all)
+      try {
+        const sep = state.apiUrl.includes('?') ? '&' : '?';
+        const res = await fetch(`${state.apiUrl}${sep}action=all`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (!json || !Array.isArray(json.events)) {
+          throw new Error(json && json.error ? json.error : 'รูปแบบข้อมูลจาก Apps Script ไม่ถูกต้อง');
+        }
+        state.events = json.events.map(e => ({
+          ...e,
+          Lat: parseFloat(e.Lat),
+          Lng: parseFloat(e.Lng)
+        }));
+        state.benchmarks = Array.isArray(json.benchmarks) ? json.benchmarks : [];
+        state.isLive = true;
+        state.isCsvFallback = false;
+        gpxCache.clear();
+        mdCache.clear();
+        updateDataSourceBadge();
+        populateCountryFilter();
+        updateFilteredViews();
+        if (state.currentView === 'detail' && state.selectedEventId) {
+          renderDetailView();
+        }
+        if (showFeedback) showToast(`เชื่อมต่อ Apps Script สำเร็จ โหลดข้อมูล ${state.events.length} งานวิ่ง`, 'success');
+      } catch (err) {
+        console.error('Failed to load live data:', err);
+        state.events = DEMO_EVENTS;
+        state.benchmarks = DEMO_BENCHMARKS;
+        state.isLive = false;
+        state.isCsvFallback = false;
+        updateDataSourceBadge();
+        populateCountryFilter();
+        updateFilteredViews();
+        showToast(`เชื่อมต่อ Apps Script ไม่สำเร็จ สลับเป็น Demo Mode (${err.message})`, 'error');
+      } finally {
+        if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+      }
+    }
+
+    /**
+     * =========================================================================
+     * CLIENT-SIDE GPX PARSER & ANALYTICS (Haversine, Smoothing, Steepest, U-Turns)
+     * =========================================================================
+     */
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const toRad = x => x * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function calcBearing(lat1, lon1, lat2, lon2) {
+      const toRad = x => x * Math.PI / 180;
+      const toDeg = x => x * 180 / Math.PI;
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function parseGpxXml(xmlString) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlString, 'application/xml');
+      let pts = Array.from(doc.querySelectorAll('trkpt'));
+      if (pts.length === 0) {
+        pts = Array.from(doc.querySelectorAll('rtept'));
+      }
+      if (pts.length < 2) {
+        throw new Error('ไฟล์ GPX ไม่มีจุดพิกัดเพียงพอ');
+      }
+
+      const raw = [];
+      let cumKm = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const lat = parseFloat(pts[i].getAttribute('lat'));
+        const lon = parseFloat(pts[i].getAttribute('lon'));
+        const eleNode = pts[i].querySelector('ele');
+        const ele = eleNode ? parseFloat(eleNode.textContent) : 0;
+        if (isNaN(lat) || isNaN(lon)) continue;
+        if (raw.length > 0) {
+          cumKm += haversineKm(raw[raw.length - 1].lat, raw[raw.length - 1].lon, lat, lon);
+        }
+        raw.push({ lat, lon, ele: isNaN(ele) ? 0 : ele, km: cumKm });
+      }
+
+      if (raw.length < 2) throw new Error('ไม่สามารถอ่านพิกัดจากไฟล์ GPX ได้');
+
+      // Moving average elevation smoothing (window ~5 points) to reduce GPS noise
+      const win = Math.min(5, Math.max(1, Math.floor(raw.length / 40)));
+      const smoothedEle = raw.map((_, idx) => {
+        let sum = 0, cnt = 0;
+        for (let k = Math.max(0, idx - win); k <= Math.min(raw.length - 1, idx + win); k++) {
+          sum += raw[k].ele;
+          cnt++;
+        }
+        return sum / cnt;
+      });
+
+      // Total Elevation Gain (D+) with 1.2m threshold to ignore micro-noise
+      let gain = 0;
+      let refEle = smoothedEle[0];
+      let minEle = smoothedEle[0];
+      let maxEle = smoothedEle[0];
+      let sumEle = 0;
+      for (let i = 0; i < smoothedEle.length; i++) {
+        const e = smoothedEle[i];
+        if (e < minEle) minEle = e;
+        if (e > maxEle) maxEle = e;
+        sumEle += e;
+        const diff = e - refEle;
+        if (diff >= 1.2) {
+          gain += diff;
+          refEle = e;
+        } else if (diff <= -1.2) {
+          refEle = e;
+        }
+      }
+
+      // Steepest 300m (0.3 km) segment
+      let steepestGrade = 0;
+      let steepestKm = 0;
+      let j = 0;
+      for (let i = 0; i < raw.length; i++) {
+        while (j < raw.length - 1 && raw[j].km - raw[i].km < 0.3) {
+          j++;
+        }
+        const distM = (raw[j].km - raw[i].km) * 1000;
+        if (distM >= 200) {
+          const grade = ((smoothedEle[j] - smoothedEle[i]) / distM) * 100;
+          if (grade > steepestGrade) {
+            steepestGrade = grade;
+            steepestKm = raw[i].km;
+          }
+        }
+      }
+
+      // Approximate U-turns (bearing change > 135 deg after resampling every ~30m)
+      const resampled = [raw[0]];
+      for (let i = 1; i < raw.length; i++) {
+        const prev = resampled[resampled.length - 1];
+        if (raw[i].km - prev.km >= 0.03) {
+          resampled.push(raw[i]);
+        }
+      }
+      let uTurns = 0;
+      let lastUTurnKm = -1;
+      for (let i = 1; i < resampled.length - 1; i++) {
+        const b1 = calcBearing(resampled[i - 1].lat, resampled[i - 1].lon, resampled[i].lat, resampled[i].lon);
+        const b2 = calcBearing(resampled[i].lat, resampled[i].lon, resampled[i + 1].lat, resampled[i + 1].lon);
+        let delta = Math.abs(b2 - b1);
+        if (delta > 180) delta = 360 - delta;
+        if (delta > 135 && resampled[i].km - lastUTurnKm > 0.15) {
+          uTurns++;
+          lastUTurnKm = resampled[i].km;
+        }
+      }
+
+      // Downsample for Chart.js (~180 points)
+      const targetChartPts = 180;
+      const step = Math.max(1, Math.floor(raw.length / targetChartPts));
+      const chartLabels = [];
+      const chartValues = [];
+      for (let i = 0; i < raw.length; i += step) {
+        chartLabels.push(raw[i].km.toFixed(1));
+        chartValues.push(Number(smoothedEle[i].toFixed(1)));
+      }
+      if (raw.length - 1 > 0 && (raw.length - 1) % step !== 0) {
+        chartLabels.push(raw[raw.length - 1].km.toFixed(1));
+        chartValues.push(Number(smoothedEle[raw.length - 1].toFixed(1)));
+      }
+
+      // Downsample polyline for Leaflet (~400 points max for smooth performance)
+      const mapStep = Math.max(1, Math.floor(raw.length / 400));
+      const coords = [];
+      const trackPoints = [];
+      for (let i = 0; i < raw.length; i += mapStep) {
+        coords.push([raw[i].lat, raw[i].lon]);
+        trackPoints.push({
+          lat: raw[i].lat,
+          lon: raw[i].lon,
+          km: raw[i].km,
+          ele: Number(smoothedEle[i].toFixed(1))
+        });
+      }
+      const lastIdx = raw.length - 1;
+      const lastPt = raw[lastIdx];
+      if (trackPoints.length === 0 || trackPoints[trackPoints.length - 1].km !== lastPt.km) {
+        coords.push([lastPt.lat, lastPt.lon]);
+        trackPoints.push({
+          lat: lastPt.lat,
+          lon: lastPt.lon,
+          km: lastPt.km,
+          ele: Number(smoothedEle[lastIdx].toFixed(1))
+        });
+      }
+
+      return {
+        distanceKm: Number(cumKm.toFixed(2)),
+        gainM: Math.round(gain),
+        minEle: Number(minEle.toFixed(1)),
+        maxEle: Number(maxEle.toFixed(1)),
+        avgEle: Number((sumEle / smoothedEle.length).toFixed(1)),
+        steepestGrade: Number(steepestGrade.toFixed(1)),
+        steepestKm: Number(steepestKm.toFixed(1)),
+        uTurns,
+        chartLabels,
+        chartValues,
+        coords,
+        trackPoints
+      };
+    }
+
+    /**
+     * Generates a distinct synthetic GPX XML string per distance in Demo Mode
+     */
+    function generateSyntheticGpxXml(ev, distStr) {
+      const distMap = { '42K': 42.2, '21K': 21.1, '10K': 10.1, '5K': 5.05 };
+      const phaseMap = { '42K': 0, '21K': 0.55, '10K': 1.25, '5K': 2.1 };
+      const targetKm = distMap[distStr] || 21.1;
+      const phase = phaseMap[distStr] || 0;
+      const baseLat = isNaN(ev.Lat) ? 13.7563 : ev.Lat;
+      const baseLng = isNaN(ev.Lng) ? 100.4930 : ev.Lng;
+      const numPts = 140;
+      const radiusDeg = (targetKm / (2 * Math.PI)) / 111;
+      const isHilly = ev.Landscape === 'Desert/Adventure' || ev.Landscape === 'Scenic' || ev.Event_ID === 'EVT-002';
+      const baseEle = ev.Event_ID === 'EVT-003' ? 880 : 6;
+      const amp = ev.Event_ID === 'EVT-003' ? 180 : (isHilly ? 24 : (distStr === '42K' ? 14 : 8));
+
+      let trkpts = '';
+      for (let i = 0; i <= numPts; i++) {
+        const t = i / numPts;
+        const angle = t * Math.PI * 2 + phase;
+        const lat = baseLat + Math.sin(angle) * radiusDeg * 0.72 + Math.sin(angle * 3) * radiusDeg * 0.14;
+        const lon = baseLng + Math.cos(angle) * radiusDeg * 1.12;
+        const ele = baseEle + Math.abs(Math.sin(t * Math.PI * 3 + phase)) * amp + Math.sin(t * Math.PI * 7) * (amp * 0.22);
+        trkpts += `<trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"><ele>${ele.toFixed(1)}</ele></trkpt>\n`;
+      }
+      return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1"><trk><name>${ev.Event_Name} ${distStr}</name><trkseg>${trkpts}</trkseg></trk></gpx>`;
+    }
+
+    async function fetchOrLoadGpx(ev, distStr) {
+      const gpxMap = getEventGpxMap(ev);
+      const filename = gpxMap[distStr];
+
+      // Live Apps Script Mode: fetch from Code.gs (?action=file&type=gpx&name=...)
+      if (state.isLive && state.apiUrl) {
+        if (!filename) throw new Error(`ไม่มีไฟล์ GPX สำหรับระยะ ${distStr}`);
+        if (gpxCache.has(filename)) return gpxCache.get(filename);
+
+        const sep = state.apiUrl.includes('?') ? '&' : '?';
+        const res = await fetch(`${state.apiUrl}${sep}action=file&type=gpx&name=${encodeURIComponent(filename)}`);
+        if (!res.ok) throw new Error(`โหลดไฟล์ GPX ไม่สำเร็จ (HTTP ${res.status})`);
+        const text = await res.text();
+        let xmlText = text;
+        if (text.trim().startsWith('{')) {
+          const json = JSON.parse(text);
+          if (!json.ok || !json.content) {
+            throw new Error(json.error || `ไม่พบไฟล์ ${filename} ในโฟลเดอร์ GPX`);
+          }
+          xmlText = json.content;
+        }
+        const parsed = parseGpxXml(xmlText);
+        gpxCache.set(filename, parsed);
+        return parsed;
+      }
+
+      // CSV-Only Fallback: cannot read Drive GPX files
+      if (state.isCsvFallback) {
+        throw new Error('โหมด CSV ไม่สามารถอ่านไฟล์ GPX จาก Drive ได้');
+      }
+
+      // Demo Mode: synthetic GPX per distance
+      const demoKey = `DEMO_${ev.Event_ID}_${distStr}.gpx`;
+      if (gpxCache.has(demoKey)) return gpxCache.get(demoKey);
+      const parsed = parseGpxXml(generateSyntheticGpxXml(ev, distStr));
+      gpxCache.set(demoKey, parsed);
+      return parsed;
+    }
+
+    async function fetchOrLoadMarkdown(ev) {
+      const filename = ev.Course_MD ? String(ev.Course_MD).trim() : '';
+      if (!filename) return null;
+      if (mdCache.has(filename)) return mdCache.get(filename);
+
+      if (state.isLive && state.apiUrl) {
+        const sep = state.apiUrl.includes('?') ? '&' : '?';
+        const res = await fetch(`${state.apiUrl}${sep}action=file&type=course&name=${encodeURIComponent(filename)}`);
+        if (!res.ok) throw new Error(`โหลดไฟล์ Markdown ไม่สำเร็จ (HTTP ${res.status})`);
+        const text = await res.text();
+        let mdContent = text;
+        if (text.trim().startsWith('{')) {
+          const json = JSON.parse(text);
+          if (!json.ok || !json.content) {
+            return null;
+          }
+          mdContent = json.content;
+        }
+        mdCache.set(filename, mdContent);
+        return mdContent;
+      }
+
+      if (state.isCsvFallback) {
+        return `> **หมายเหตุ:** ขณะนี้เชื่อมต่อผ่านลิงก์ Google Sheets (CSV) จึงยังไม่สามารถอ่านไฟล์ \`${filename}\` จาก Google Drive ได้ กรุณานำลิงก์ **Google Apps Script Web App (/exec)** มาใส่ใน Settings`;
+      }
+
+      // Demo Mode Markdown
+      const dists = getEventDistances(ev).join(', ');
+      const demoMd = `## ภาพรวมเส้นทาง: ${ev.Event_Name}
+
+- **รูปแบบสนาม:** ${ev.Course_Type || 'Loop'} | **บรรยากาศ:** ${ev.Landscape || 'Road'}
+- **ระยะทางที่จัด:** ${dists || 'TBA'}
+
+### ลักษณะเส้นทาง (Demo Preview)
+นี่คือข้อความตัวอย่างใน **Demo Mode** เมื่อเชื่อมต่อกับ Google Apps Script แล้ว ระบบจะดึงไฟล์ \`${filename}\` จากโฟลเดอร์ **Course** ใน Google Drive มาแสดงผลพร้อมจัดรูปแบบ Markdown อัตโนมัติ
+
+> **วางแผนเพซเบื้องต้น:** คุมเพซช่วงต้นให้สม่ำเสมอ ประเมินความชันจากกราฟ Elevation Profile ด้านบน และเติมน้ำให้เพียงพอกับสภาพอากาศ (${ev.Avg_Temp_C || 'TBA'}°C)`;
+      mdCache.set(filename, demoMd);
+      return demoMd;
+    }
+
+    /**
+     * =========================================================================
+     * OPEN-METEO HISTORICAL WEATHER API (Free, No API Key)
+     * Queries past 3 years on the race's month/day (04:00 - 09:00 local)
+     * =========================================================================
+     */
+    async function fetchHistoricalClimate(ev) {
+      if (isNaN(ev.Lat) || isNaN(ev.Lng) || !ev.Race_Date) return null;
+      const dateStr = String(ev.Race_Date).slice(0, 10);
+      const parts = dateStr.split('-');
+      if (parts.length !== 3) return null;
+      const mmdd = `${parts[1]}-${parts[2]}`;
+      const cacheKey = `${ev.Lat.toFixed(2)}_${ev.Lng.toFixed(2)}_${mmdd}`;
+      if (climateCache.has(cacheKey)) return climateCache.get(cacheKey);
+
+      const currentYear = new Date().getFullYear();
+      const years = [currentYear - 1, currentYear - 2, currentYear - 3];
+
+      const temps = [];
+      const hums = [];
+      const winds = [];
+      let rainDays = 0;
+      let validYears = 0;
+
+      await Promise.all(years.map(async (yr) => {
+        try {
+          const targetDate = `${yr}-${mmdd}`;
+          const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${ev.Lat.toFixed(4)}&longitude=${ev.Lng.toFixed(4)}&start_date=${targetDate}&end_date=${targetDate}&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation&timezone=auto`;
+          const res = await fetch(url);
+          if (!res.ok) return;
+          const data = await res.json();
+          if (!data || !data.hourly || !data.hourly.temperature_2m) return;
+
+          // Morning race hours: 04:00 - 09:00 (indices 4..9)
+          let hadRain = false;
+          for (let h = 4; h <= 9; h++) {
+            const t = data.hourly.temperature_2m[h];
+            const rh = data.hourly.relative_humidity_2m[h];
+            const ws = data.hourly.wind_speed_10m[h];
+            const pr = data.hourly.precipitation[h];
+            if (typeof t === 'number') temps.push(t);
+            if (typeof rh === 'number') hums.push(rh);
+            if (typeof ws === 'number') winds.push(ws);
+            if (typeof pr === 'number' && pr > 0.2) hadRain = true;
+          }
+          if (hadRain) rainDays++;
+          validYears++;
+        } catch (e) {
+          // Ignore single-year fetch errors
+        }
+      }));
+
+      if (validYears === 0 || temps.length === 0) return null;
+
+      const avg = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+      const result = {
+        tempRange: `${Math.round(Math.min(...temps))}–${Math.round(Math.max(...temps))}°C`,
+        humidity: `${Math.round(avg(hums))}%`,
+        wind: `${Math.round(avg(winds))} km/h`,
+        rainProb: `${Math.round((rainDays / validYears) * 100)}%`,
+        yearsCount: validYears
+      };
+      climateCache.set(cacheKey, result);
+      return result;
+    }
+
+    /**
+     * =========================================================================
+     * DATA, DATE, BADGE & PACE HELPERS
+     * =========================================================================
+     */
+    function getEventDistances(ev) {
+      if (!ev) return [];
+      const checked = DISTANCE_ORDER.filter(d => {
+        const val = ev[d];
+        return val === true || val === 'TRUE' || val === 'true' || val === 1;
+      });
+      if (checked.length > 0) return checked;
+      if (ev.Distances) {
+        return String(ev.Distances)
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean);
+      }
+      return [];
+    }
+
+    function getEventGpxMap(ev) {
+      const map = {};
+      if (!ev) return map;
+      DISTANCE_ORDER.forEach(d => {
+        const key = `GPX_${d}`;
+        const val = ev[key] ? String(ev[key]).trim() : '';
+        if (val) map[d] = val;
+      });
+      return map;
+    }
+
+    function getFilteredEvents() {
+      const { search, country, distance, landscape, regType, status } = state.filters;
+      const q = (search || '').toLowerCase();
+
+      return state.events
+        .filter(ev => {
+          if (q) {
+            const hay = `${ev.Event_Name || ''} ${ev.City || ''} ${ev.Country || ''} ${ev.Series || ''} ${ev.Organizer || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          if (country && String(ev.Country || '') !== country) return false;
+          if (distance && !getEventDistances(ev).includes(distance)) return false;
+          if (landscape && String(ev.Landscape || '') !== landscape) return false;
+          if (regType && String(ev.Reg_Type || '') !== regType) return false;
+          if (status && String(ev.My_Status || '') !== status) return false;
+          return true;
+        })
+        .sort((a, b) => {
+          const da = a.Race_Date ? String(a.Race_Date) : '9999-12-31';
+          const db = b.Race_Date ? String(b.Race_Date) : '9999-12-31';
+          return da.localeCompare(db);
+        });
+    }
+
+    function parseIsoDateParts(dateStr) {
+      if (!dateStr) return null;
+      const clean = String(dateStr).trim().slice(0, 10);
+      const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return null;
+      const year = parseInt(m[1], 10);
+      const monthIdx = parseInt(m[2], 10) - 1;
+      const day = parseInt(m[3], 10);
+      if (monthIdx < 0 || monthIdx > 11 || day < 1 || day > 31) return null;
+      return { year, monthIdx, day };
+    }
+
+    const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+    function formatDateShort(dateStr) {
+      const p = parseIsoDateParts(dateStr);
+      if (!p) return 'TBA';
+      return `${p.day} ${MONTHS_SHORT[p.monthIdx]} ${p.year}`;
+    }
+
+    function formatMonthYear(dateStr) {
+      const p = parseIsoDateParts(dateStr);
+      if (!p) return 'TBA / Unscheduled';
+      return `${MONTHS_LONG[p.monthIdx]} ${p.year}`;
+    }
+
+    function getDayMonthParts(dateStr) {
+      const p = parseIsoDateParts(dateStr);
+      if (!p) return { mon: 'TBA', day: '--' };
+      return {
+        mon: MONTHS_SHORT[p.monthIdx].toUpperCase(),
+        day: String(p.day).padStart(2, '0')
+      };
+    }
+
+    function getStatusBadgeClass(status) {
+      switch (status) {
+        case 'Registered':
+          return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35';
+        case 'Ballot':
+          return 'bg-amber-500/15 text-amber-400 border-amber-500/35';
+        case 'Done':
+          return 'bg-sky-500/15 text-sky-400 border-sky-500/35';
+        default:
+          return 'bg-brand-500/15 text-brand-400 border-brand-500/35';
+      }
+    }
+
+    function getLandscapeBadgeClass(landscape) {
+      switch (landscape) {
+        case 'Coastal':
+          return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
+        case 'City':
+          return 'bg-violet-500/15 text-violet-300 border-violet-500/30';
+        case 'Scenic':
+          return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+        case 'Night':
+          return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30';
+        case 'Nature/Park':
+          return 'bg-lime-500/15 text-lime-300 border-lime-500/30';
+        case 'Desert/Adventure':
+          return 'bg-orange-500/15 text-orange-300 border-orange-500/30';
+        default:
+          return 'bg-zinc-800 text-zinc-300 border-zinc-700';
+      }
+    }
+
+    function calcPace(timeStr, distanceStr) {
+      if (!timeStr || !distanceStr) return '—';
+      const parts = String(timeStr).trim().split(':').map(n => parseInt(n, 10));
+      if (parts.some(isNaN)) return '—';
+
+      let totalSec = 0;
+      if (parts.length === 3) {
+        totalSec = parts[0] * 3600 + parts[1] * 60 + parts[2];
+      } else if (parts.length === 2) {
+        totalSec = parts[0] * 60 + parts[1];
+      } else {
+        return '—';
+      }
+      if (totalSec <= 0) return '—';
+
+      const distKmMap = { '42K': 42.195, '21K': 21.0975, '10K': 10, '5K': 5 };
+      const km = distKmMap[String(distanceStr).toUpperCase()] || parseFloat(distanceStr);
+      if (!km || isNaN(km) || km <= 0) return '—';
+
+      const secPerKm = Math.round(totalSec / km);
+      const mins = Math.floor(secPerKm / 60);
+      const secs = secPerKm % 60;
+      return `${mins}:${String(secs).padStart(2, '0')} /km`;
+    }
+
+    /**
+     * =========================================================================
+     * LEAFLET MAP INITIALIZATION & RACE PINS
+     * =========================================================================
+     */
+    function initMap() {
+      if (mapInstance) return;
+      const mapEl = document.getElementById('leafletMap');
+      if (!mapEl) return;
+
+      mapInstance = L.map('leafletMap', {
+        zoomControl: true,
+        worldCopyJump: true
+      }).setView([15.5, 101.0], 5);
+
+      const darkStreetLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19,
+        className: 'esri-dark-tiles'
+      });
+
+      const darkMinimalLayer = L.layerGroup([
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 16
+        }),
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 16
+        })
+      ]);
+
+      const lightStreetLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19
+      });
+
+      const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19
+      });
+
+      darkStreetLayer.addTo(mapInstance);
+
+      L.control.layers({
+        'Dark Street': darkStreetLayer,
+        'Dark Minimal': darkMinimalLayer,
+        'Light Street': lightStreetLayer,
+        'Satellite': satelliteLayer
+      }, null, { position: 'topright' }).addTo(mapInstance);
+
+      pinsLayerGroup = L.layerGroup().addTo(mapInstance);
+      routeLayerGroup = L.layerGroup().addTo(mapInstance);
+      animLayerGroup = L.layerGroup().addTo(mapInstance);
+
+      // Pause Follow Cam automatically if user drags the map manually during playback
+      mapInstance.on('dragstart', () => {
+        if (animState.playing && animState.followCam) {
+          animState.followCam = false;
+          const btn = document.getElementById('animFollowBtn');
+          if (btn) {
+            btn.className = 'px-2 py-1 rounded-lg border text-[10px] font-bold transition bg-surface-bg border-surface-border text-zinc-400 hover:text-white';
+            btn.textContent = 'Follow: OFF';
+          }
+        }
+      });
+    }
+
+    function renderMapPins() {
+      if (!mapInstance || !pinsLayerGroup) return;
+      pinsLayerGroup.clearLayers();
+
+      const events = getFilteredEvents();
+      const validCoords = [];
+
+      events.forEach(ev => {
+        if (isNaN(ev.Lat) || isNaN(ev.Lng)) return;
+        validCoords.push([ev.Lat, ev.Lng]);
+
+        const dists = getEventDistances(ev);
+        const pinLabel = dists[0] || 'RUN';
+
+        const marker = L.marker([ev.Lat, ev.Lng], {
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="custom-race-pin">${pinLabel}</div>`,
+            iconSize: [34, 34],
+            iconAnchor: [17, 17],
+            popupAnchor: [0, -18]
+          })
+        });
+
+        const popupHtml = `
+          <div class="min-w-[210px] max-w-[260px]">
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#FF5500]">${formatDateShort(ev.Race_Date)}</div>
+            <div class="font-bold text-white text-sm leading-snug mt-0.5">${ev.Event_Name}</div>
+            <div class="text-xs text-zinc-400 mt-0.5">${ev.City}, ${ev.Country}</div>
+            ${dists.length ? `
+              <div class="flex flex-wrap gap-1 mt-2">
+                ${dists.map(d => `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FF5500]/15 text-[#fb923c] border border-[#FF5500]/30">${d}</span>`).join('')}
+              </div>
+            ` : ''}
+            <div class="mt-3 flex items-center gap-1.5">
+              <button onclick="openRaceDetail('${ev.Event_ID}')" class="flex-1 px-2.5 py-1.5 rounded-lg bg-[#FF5500] hover:bg-[#ea580c] text-white text-xs font-bold transition">
+                Details
+              </button>
+              <button onclick="viewCourseOnMap('${ev.Event_ID}')" class="flex-1 px-2.5 py-1.5 rounded-lg bg-[#242424] hover:bg-[#303030] border border-[#3A3A3A] text-white text-xs font-bold transition">
+                View Route
+              </button>
+            </div>
+          </div>
+        `;
+
+        marker.bindPopup(popupHtml);
+        marker.addTo(pinsLayerGroup);
+      });
+
+      if (!state.activeRouteOverlay && validCoords.length > 0) {
+        if (validCoords.length === 1) {
+          mapInstance.setView(validCoords[0], 11);
+        } else {
+          mapInstance.fitBounds(L.latLngBounds(validCoords), { padding: [50, 50], maxZoom: 11 });
+        }
+      }
+    }
+
+    /**
+     * =========================================================================
+     * MULTI-DISTANCE GPX OVERLAY ON MAP (DEFAULT: ALL DISTANCES SHOWN)
+     * =========================================================================
+     */
+    async function viewCourseOnMap(eventId) {
+      const ev = state.events.find(e => e.Event_ID === eventId);
+      if (!ev) return;
+
+      stopRouteAnimation(true);
+      // Always switch to Map View immediately & never block with API prompts
+      switchView('map');
+
+      const gpxMap = getEventGpxMap(ev);
+      const availDists = DISTANCE_ORDER.filter(d => Boolean(gpxMap[d]));
+      const targetDists = state.isLive ? availDists : (availDists.length > 0 ? availDists : getEventDistances(ev));
+
+      // Initialize overlay state immediately so HUD shows loading / location right away
+      state.activeRouteOverlay = {
+        eventId,
+        routes: {},
+        checked: new Set(),
+        loading: true,
+        missingNote: null
+      };
+
+      // Center map on race Lat/Lng immediately
+      if (mapInstance && !isNaN(ev.Lat) && !isNaN(ev.Lng)) {
+        setTimeout(() => {
+          mapInstance.invalidateSize();
+          mapInstance.setView([ev.Lat, ev.Lng], 13, { animate: true });
+        }, 80);
+      }
+
+      renderActiveCourseOnMap();
+
+      if (targetDists.length === 0) {
+        state.activeRouteOverlay.loading = false;
+        state.activeRouteOverlay.missingNote = 'ยังไม่มีไฟล์ GPX สำหรับงานนี้ — แสดงพิกัดตำแหน่งจัดงานบนแผนที่';
+        renderActiveCourseOnMap();
+        return;
+      }
+
+      if (state.isCsvFallback) {
+        state.activeRouteOverlay.loading = false;
+        state.activeRouteOverlay.missingNote = 'เชื่อมต่อแบบ Sheets CSV จึงยังโหลดไฟล์ GPX จาก Drive ไม่ได้ — แสดงพิกัดตำแหน่งจัดงานบนแผนที่';
+        renderActiveCourseOnMap();
+        return;
+      }
+
+      // Fetch ALL available GPX distances in parallel
+      const results = await Promise.allSettled(
+        targetDists.map(async (dist) => {
+          const parsed = await fetchOrLoadGpx(ev, dist);
+          return { dist, parsed };
+        })
+      );
+
+      // Ensure user hasn't cleared or switched to another race while loading
+      if (!state.activeRouteOverlay || state.activeRouteOverlay.eventId !== eventId) return;
+
+      const loadedRoutes = {};
+      const checkedSet = new Set();
+      results.forEach(res => {
+        if (res.status === 'fulfilled' && res.value && res.value.parsed) {
+          loadedRoutes[res.value.dist] = res.value.parsed;
+          checkedSet.add(res.value.dist); // ALL checked by default
+        }
+      });
+
+      state.activeRouteOverlay.routes = loadedRoutes;
+      state.activeRouteOverlay.checked = checkedSet;
+      state.activeRouteOverlay.loading = false;
+
+      if (Object.keys(loadedRoutes).length === 0) {
+        state.activeRouteOverlay.missingNote = state.isLive
+          ? 'ไม่พบไฟล์ GPX ในโฟลเดอร์ Drive สำหรับงานนี้ — แสดงพิกัดตำแหน่งจัดงานบนแผนที่'
+          : 'ยังไม่มีไฟล์ GPX สำหรับงานนี้ — แสดงพิกัดตำแหน่งจัดงานบนแผนที่';
+      } else {
+        state.activeRouteOverlay.missingNote = null;
+      }
+
+      renderActiveCourseOnMap();
+    }
+
+    function toggleMapRouteDistance(dist) {
+      if (!state.activeRouteOverlay) return;
+      if (state.activeRouteOverlay.checked.has(dist)) {
+        state.activeRouteOverlay.checked.delete(dist);
+        if (animState.dist === dist) {
+          stopRouteAnimation(true);
+        }
+      } else {
+        state.activeRouteOverlay.checked.add(dist);
+      }
+      renderActiveCourseOnMap();
+    }
+
+    function renderActiveCourseOnMap() {
+      if (!mapInstance || !state.activeRouteOverlay) return;
+      const { eventId, routes, checked, loading, missingNote } = state.activeRouteOverlay;
+      const ev = state.events.find(e => e.Event_ID === eventId);
+      if (!ev) return;
+
+      routeLayerGroup.clearLayers();
+
+      const allDists = DISTANCE_ORDER.filter(d => Boolean(routes[d]));
+      const checkedDists = allDists.filter(d => checked.has(d));
+      const allBoundsCoords = [];
+
+      // Keep active animation distance synced with checked distances
+      if (checkedDists.length > 0 && !checkedDists.includes(animState.dist)) {
+        stopRouteAnimation(true);
+        animState.dist = checkedDists[0];
+      } else if (checkedDists.length === 0) {
+        stopRouteAnimation(true);
+        animState.dist = null;
+      }
+
+      // Draw all checked GPX routes simultaneously in distinct high-contrast colors
+      checkedDists.forEach(dist => {
+        const parsed = routes[dist];
+        const color = ROUTE_COLORS[dist] || '#FF5500';
+
+        // Outer glow
+        L.polyline(parsed.coords, {
+          color,
+          weight: 9,
+          opacity: 0.22,
+          lineJoin: 'round'
+        }).addTo(routeLayerGroup);
+
+        // Main polyline
+        L.polyline(parsed.coords, {
+          color,
+          weight: 4,
+          opacity: 0.96,
+          lineJoin: 'round'
+        }).addTo(routeLayerGroup);
+
+        // Start & Finish markers labeled with distance
+        L.marker(parsed.coords[0], {
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="start-finish-pin" style="background:${color}; color:#0A0A0A;">S · ${dist}</div>`,
+            iconSize: [58, 22],
+            iconAnchor: [29, 11]
+          })
+        }).addTo(routeLayerGroup);
+
+        L.marker(parsed.coords[parsed.coords.length - 1], {
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="start-finish-pin bg-zinc-900" style="border-color:${color}; color:${color};">F · ${dist}</div>`,
+            iconSize: [58, 22],
+            iconAnchor: [29, 11]
+          })
+        }).addTo(routeLayerGroup);
+
+        parsed.coords.forEach(c => allBoundsCoords.push(c));
+      });
+
+      // Auto-fit map bounds to all checked routes (or center on race Lat/Lng if none)
+      setTimeout(() => {
+        mapInstance.invalidateSize();
+        if (allBoundsCoords.length > 0) {
+          mapInstance.fitBounds(L.latLngBounds(allBoundsCoords), { padding: [65, 65] });
+        } else if (!isNaN(ev.Lat) && !isNaN(ev.Lng)) {
+          mapInstance.setView([ev.Lat, ev.Lng], 13);
+        }
+      }, 60);
+
+      // Build Floating Bottom-Left Course HUD
+      const hud = document.getElementById('mapRouteHUD');
+      hud.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-[10px] font-extrabold uppercase tracking-widest text-brand-500">Course Route Explorer</span>
+            <h3 class="font-bold text-white text-sm sm:text-base truncate mt-0.5">${ev.Event_Name}</h3>
+          </div>
+          <button onclick="clearRouteOverlay()" title="Clear Route" class="p-1.5 text-zinc-400 hover:text-white hover:bg-surface-elevated rounded-lg transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        ${loading ? `
+          <div class="mt-3 py-4 text-center text-xs text-zinc-400 bg-surface-elevated rounded-xl border border-surface-border">
+            กำลังโหลดไฟล์ GPX ทุกระยะ...
+          </div>
+        ` : missingNote ? `
+          <div class="mt-3 p-3 rounded-xl bg-surface-elevated border border-surface-border text-xs text-zinc-300 leading-relaxed">
+            <div>${missingNote}</div>
+            ${!state.isLive ? `
+              <button onclick="document.getElementById('openSettingsBtn').click()" class="mt-2 inline-flex items-center gap-1 text-brand-400 hover:text-brand-500 font-bold underline">
+                ตั้งค่า Apps Script URL ใน Settings
+              </button>
+            ` : ''}
+          </div>
+        ` : `
+          <!-- Multi-Distance Checkboxes -->
+          <div class="mt-3 flex flex-wrap gap-2">
+            ${allDists.map(d => {
+              const isChecked = checked.has(d);
+              const color = ROUTE_COLORS[d] || '#FF5500';
+              const km = routes[d].distanceKm;
+              return `
+                <label class="cursor-pointer inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition select-none ${isChecked ? 'bg-surface-elevated border-zinc-600 text-white' : 'bg-surface-bg border-surface-border text-zinc-500'}">
+                  <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleMapRouteDistance('${d}')" class="accent-[#FF5500] w-3.5 h-3.5 rounded cursor-pointer" />
+                  <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background:${color};"></span>
+                  <span>${d}</span>
+                  <span class="text-[10px] font-medium text-zinc-400">${km} km</span>
+                </label>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- Visible Route Stats Table -->
+          ${checkedDists.length > 0 ? `
+            <div class="mt-3 space-y-1.5">
+              ${checkedDists.map(d => {
+                const p = routes[d];
+                const color = ROUTE_COLORS[d] || '#FF5500';
+                return `
+                  <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-surface-elevated border border-surface-border text-[11px]">
+                    <div class="flex items-center gap-1.5 font-extrabold text-white">
+                      <span class="w-2 h-2 rounded-full" style="background:${color};"></span>
+                      <span>${d}</span>
+                    </div>
+                    <div class="flex items-center gap-2.5 text-zinc-300 font-semibold">
+                      <span>${p.distanceKm} km</span>
+                      <span style="color:${color};">+${p.gainM}m</span>
+                      <span class="text-zinc-400">${p.minEle}–${p.maxEle}m</span>
+                      <span class="text-zinc-400">~${p.uTurns} U</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Compact Overlay Elevation Chart -->
+            <div class="mt-3 h-28 w-full bg-surface-bg rounded-xl border border-surface-border p-2">
+              <canvas id="mapHudElevationChart"></canvas>
+            </div>
+
+            <!-- Route Playback Animation Controls -->
+            <div class="mt-3 p-3 rounded-xl bg-surface-bg border border-surface-border space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5">
+                  <button id="animPlayBtn" onclick="toggleRoutePlay()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-extrabold transition shadow-md shadow-brand-500/20">
+                    ${animState.playing
+                      ? '<svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg><span>Pause</span>'
+                      : '<svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Play Route</span>'}
+                  </button>
+                  <button id="animSpeedBtn" onclick="cycleRouteAnimSpeed()" class="px-2 py-1 rounded-lg bg-surface-elevated border border-surface-border text-[11px] font-bold text-zinc-200 hover:border-brand-500/60 transition">
+                    ${animState.speed}x
+                  </button>
+                  <button id="animFollowBtn" onclick="toggleRouteFollowCam()" class="px-2 py-1 rounded-lg border text-[10px] font-bold transition ${animState.followCam ? 'bg-brand-500/15 border-brand-500/40 text-brand-400' : 'bg-surface-bg border-surface-border text-zinc-400 hover:text-white'}">
+                    Follow: ${animState.followCam ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+                ${checkedDists.length > 1 ? `
+                  <select onchange="setRouteAnimDist(this.value)" class="px-2 py-1 rounded-lg bg-surface-elevated border border-surface-border text-[11px] font-bold text-white focus:outline-none focus:border-brand-500">
+                    ${checkedDists.map(d => `<option value="${d}" ${d === animState.dist ? 'selected' : ''}>${d}</option>`).join('')}
+                  </select>
+                ` : `<span class="text-[11px] font-bold text-zinc-400">${animState.dist || ''}</span>`}
+              </div>
+
+              <div class="flex items-center gap-2.5">
+                <input id="animScrubber" type="range" min="0" max="1000" value="${Math.round(animState.progress * 1000)}" oninput="scrubRouteAnimation(this.value)" class="flex-1 h-1.5 accent-[#FF5500] cursor-pointer" />
+                <span id="animReadout" class="text-[11px] font-mono font-bold text-zinc-300 whitespace-nowrap min-w-[110px] text-right">
+                  0.0 km · — m
+                </span>
+              </div>
+            </div>
+          ` : `
+            <div class="mt-3 py-3 text-center text-xs text-zinc-400 bg-surface-bg rounded-xl border border-surface-border">
+              ติ๊กเลือกอย่างน้อย 1 ระยะเพื่อแสดงเส้นทางบนแผนที่
+            </div>
+          `}
+        `}
+
+        <div class="mt-3 flex items-center gap-2">
+          <button onclick="openRaceDetail('${ev.Event_ID}')" class="flex-1 bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold py-2 px-3 rounded-xl transition">
+            Back to Details
+          </button>
+          <button onclick="clearRouteOverlay()" class="px-3 py-2 text-xs font-bold text-zinc-300 hover:text-white bg-surface-elevated border border-surface-border rounded-xl transition">
+            Clear Route
+          </button>
+        </div>
+      `;
+      hud.classList.remove('hidden');
+
+      if (!loading && !missingNote && checkedDists.length > 0) {
+        renderMapHudElevationChart(checkedDists, routes);
+        if (animState.progress > 0 || animState.playing) {
+          updateAnimationVisuals();
+        } else {
+          updateAnimReadoutOnly();
+        }
+      }
+    }
+
+    function renderMapHudElevationChart(checkedDists, routes) {
+      const ctx = document.getElementById('mapHudElevationChart');
+      if (!ctx) return;
+      if (mapHudChartInstance) mapHudChartInstance.destroy();
+
+      // Use {x: km, y: ele} scatter/linear axis so different distances align accurately by kilometer
+      const datasets = checkedDists.map(d => {
+        const p = routes[d];
+        const color = ROUTE_COLORS[d] || '#FF5500';
+        return {
+          label: d,
+          data: p.chartLabels.map((km, idx) => ({ x: parseFloat(km), y: p.chartValues[idx] })),
+          borderColor: color,
+          backgroundColor: 'transparent',
+          borderWidth: 2,
+          tension: 0.3,
+          pointRadius: 0
+        };
+      });
+
+      // Dynamic runner dot dataset synced with route playback animation
+      datasets.push({
+        label: 'Runner',
+        data: [],
+        borderColor: '#FF5500',
+        backgroundColor: '#FFFFFF',
+        borderWidth: 2.5,
+        pointRadius: 5,
+        showLine: false
+      });
+
+      mapHudChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: { datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          interaction: { mode: 'nearest', axis: 'x', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#161616',
+              borderColor: '#2A2A2A',
+              borderWidth: 1,
+              titleColor: '#FFFFFF',
+              padding: 8,
+              callbacks: {
+                title: (items) => items.length ? `km ${items[0].parsed.x.toFixed(1)}` : '',
+                label: (c) => `${c.dataset.label}: ${c.parsed.y} m`
+              }
+            }
+          },
+          scales: {
+            x: {
+              type: 'linear',
+              grid: { display: false },
+              ticks: { color: '#71717A', font: { size: 9 }, callback: v => `${v}k` }
+            },
+            y: {
+              grid: { color: '#1F1F1F' },
+              ticks: { color: '#71717A', font: { size: 9 }, maxTicksLimit: 4, callback: v => `${v}m` }
+            }
+          }
+        }
+      });
+    }
+
+    function clearRouteOverlay() {
+      stopRouteAnimation(true);
+      state.activeRouteOverlay = null;
+      if (mapHudChartInstance) {
+        mapHudChartInstance.destroy();
+        mapHudChartInstance = null;
+      }
+      if (routeLayerGroup) routeLayerGroup.clearLayers();
+      document.getElementById('mapRouteHUD').classList.add('hidden');
+      renderMapPins();
+    }
+
+    /**
+     * =========================================================================
+     * ROUTE PLAYBACK ANIMATION ENGINE (60 FPS Client-Side Leaflet + Chart Sync)
+     * =========================================================================
+     */
+    function getActiveAnimParsed() {
+      if (!state.activeRouteOverlay || !animState.dist) return null;
+      return state.activeRouteOverlay.routes[animState.dist] || null;
+    }
+
+    function getInterpolatedTrackPoint(trackPoints, progress) {
+      if (!trackPoints || trackPoints.length === 0) return null;
+      const totalKm = trackPoints[trackPoints.length - 1].km || 0;
+      const targetKm = Math.max(0, Math.min(1, progress)) * totalKm;
+
+      // Binary search for segment containing targetKm
+      let lo = 0, hi = trackPoints.length - 1;
+      while (lo < hi - 1) {
+        const mid = (lo + hi) >> 1;
+        if (trackPoints[mid].km <= targetKm) lo = mid;
+        else hi = mid;
+      }
+      const p1 = trackPoints[lo];
+      const p2 = trackPoints[hi];
+      const segLen = p2.km - p1.km;
+      const t = segLen > 0 ? (targetKm - p1.km) / segLen : 0;
+
+      const lat = p1.lat + (p2.lat - p1.lat) * t;
+      const lon = p1.lon + (p2.lon - p1.lon) * t;
+      const ele = p1.ele + (p2.ele - p1.ele) * t;
+
+      const trailCoords = [];
+      for (let i = 0; i <= lo; i++) {
+        trailCoords.push([trackPoints[i].lat, trackPoints[i].lon]);
+      }
+      trailCoords.push([lat, lon]);
+
+      return { lat, lon, km: targetKm, ele, totalKm, trailCoords };
+    }
+
+    function updateAnimReadoutOnly() {
+      const parsed = getActiveAnimParsed();
+      const readout = document.getElementById('animReadout');
+      if (!parsed || !readout) return;
+      const pt = getInterpolatedTrackPoint(parsed.trackPoints, animState.progress);
+      if (pt) {
+        readout.textContent = `${pt.km.toFixed(1)} km · ${pt.ele.toFixed(0)} m`;
+      }
+    }
+
+    function updateAnimationVisuals() {
+      const parsed = getActiveAnimParsed();
+      if (!parsed || !mapInstance || !animLayerGroup) return;
+
+      const pt = getInterpolatedTrackPoint(parsed.trackPoints, animState.progress);
+      if (!pt) return;
+
+      const color = ROUTE_COLORS[animState.dist] || '#FF5500';
+
+      // Progressive bright trail along completed portion
+      if (!animState.trailLine) {
+        animState.trailLine = L.polyline(pt.trailCoords, {
+          color: '#FFFFFF',
+          weight: 5,
+          opacity: 0.9,
+          lineJoin: 'round'
+        }).addTo(animLayerGroup);
+      } else {
+        animState.trailLine.setLatLngs(pt.trailCoords);
+      }
+
+      // Glowing animated runner marker
+      if (!animState.marker) {
+        animState.marker = L.marker([pt.lat, pt.lon], {
+          zIndexOffset: 1000,
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="runner-anim-dot" style="border-color:${color};"></div>`,
+            iconSize: [18, 18],
+            iconAnchor: [9, 9]
+          })
+        }).addTo(animLayerGroup);
+      } else {
+        animState.marker.setLatLng([pt.lat, pt.lon]);
+      }
+
+      // Smooth follow camera
+      if (animState.followCam && animState.playing) {
+        mapInstance.panTo([pt.lat, pt.lon], { animate: false });
+      }
+
+      // Sync HUD scrubber & live readout
+      const scrubber = document.getElementById('animScrubber');
+      if (scrubber) scrubber.value = Math.round(animState.progress * 1000);
+      const readout = document.getElementById('animReadout');
+      if (readout) readout.textContent = `${pt.km.toFixed(1)} km · ${pt.ele.toFixed(0)} m`;
+
+      // Sync runner dot on the HUD elevation chart
+      if (mapHudChartInstance && mapHudChartInstance.data.datasets.length > 0) {
+        const runnerDs = mapHudChartInstance.data.datasets[mapHudChartInstance.data.datasets.length - 1];
+        if (runnerDs && runnerDs.label === 'Runner') {
+          runnerDs.borderColor = color;
+          runnerDs.data = [{ x: Number(pt.km.toFixed(2)), y: Number(pt.ele.toFixed(1)) }];
+          mapHudChartInstance.update('none');
+        }
+      }
+    }
+
+    function routeAnimLoop(ts) {
+      if (!animState.playing) return;
+      if (animState.lastTs === null) animState.lastTs = ts;
+      const dtSec = Math.min(0.1, (ts - animState.lastTs) / 1000);
+      animState.lastTs = ts;
+
+      // Full course takes ~20 seconds at 1x speed
+      animState.progress += (dtSec / 20) * animState.speed;
+
+      if (animState.progress >= 1) {
+        animState.progress = 1;
+        updateAnimationVisuals();
+        stopRouteAnimation(false);
+        updatePlayButtonUi();
+        return;
+      }
+
+      updateAnimationVisuals();
+      animState.rafId = requestAnimationFrame(routeAnimLoop);
+    }
+
+    function updatePlayButtonUi() {
+      const btn = document.getElementById('animPlayBtn');
+      if (!btn) return;
+      btn.innerHTML = animState.playing
+        ? '<svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg><span>Pause</span>'
+        : '<svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Play Route</span>';
+    }
+
+    function toggleRoutePlay() {
+      const parsed = getActiveAnimParsed();
+      if (!parsed) return;
+
+      if (animState.playing) {
+        stopRouteAnimation(false);
+        updatePlayButtonUi();
+      } else {
+        if (animState.progress >= 1) animState.progress = 0;
+        animState.playing = true;
+        animState.lastTs = null;
+        if (animState.followCam && mapInstance && mapInstance.getZoom() < 13) {
+          const pt = getInterpolatedTrackPoint(parsed.trackPoints, animState.progress);
+          if (pt) mapInstance.setView([pt.lat, pt.lon], 14, { animate: true });
+        }
+        updatePlayButtonUi();
+        animState.rafId = requestAnimationFrame(routeAnimLoop);
+      }
+    }
+
+    function stopRouteAnimation(resetVisuals = false) {
+      animState.playing = false;
+      animState.lastTs = null;
+      if (animState.rafId) {
+        cancelAnimationFrame(animState.rafId);
+        animState.rafId = null;
+      }
+      if (resetVisuals) {
+        animState.progress = 0;
+        if (animLayerGroup) animLayerGroup.clearLayers();
+        animState.marker = null;
+        animState.trailLine = null;
+        if (mapHudChartInstance && mapHudChartInstance.data.datasets.length > 0) {
+          const runnerDs = mapHudChartInstance.data.datasets[mapHudChartInstance.data.datasets.length - 1];
+          if (runnerDs && runnerDs.label === 'Runner') {
+            runnerDs.data = [];
+            mapHudChartInstance.update('none');
+          }
+        }
+      }
+    }
+
+    function cycleRouteAnimSpeed() {
+      const speeds = [1, 3, 6];
+      const idx = speeds.indexOf(animState.speed);
+      animState.speed = speeds[(idx + 1) % speeds.length];
+      const btn = document.getElementById('animSpeedBtn');
+      if (btn) btn.textContent = `${animState.speed}x`;
+    }
+
+    function toggleRouteFollowCam() {
+      animState.followCam = !animState.followCam;
+      const btn = document.getElementById('animFollowBtn');
+      if (btn) {
+        btn.className = `px-2 py-1 rounded-lg border text-[10px] font-bold transition ${animState.followCam ? 'bg-brand-500/15 border-brand-500/40 text-brand-400' : 'bg-surface-bg border-surface-border text-zinc-400 hover:text-white'}`;
+        btn.textContent = `Follow: ${animState.followCam ? 'ON' : 'OFF'}`;
+      }
+    }
+
+    function setRouteAnimDist(dist) {
+      stopRouteAnimation(true);
+      animState.dist = dist;
+      updateAnimReadoutOnly();
+      const scrubber = document.getElementById('animScrubber');
+      if (scrubber) scrubber.value = 0;
+      updatePlayButtonUi();
+    }
+
+    function scrubRouteAnimation(val) {
+      animState.progress = Math.max(0, Math.min(1, Number(val) / 1000));
+      updateAnimationVisuals();
+    }
+
+    /**
+     * =========================================================================
+     * CALENDAR VIEW
+     * =========================================================================
+     */
+    function renderCalendarView() {
+      const container = document.getElementById('calendarContainer');
+      const events = getFilteredEvents();
+
+      if (events.length === 0) {
+        container.innerHTML = `<div class="bg-surface-card rounded-2xl border border-surface-border p-10 text-center text-zinc-400 text-sm">ไม่พบงานวิ่งที่ตรงกับตัวกรอง</div>`;
+        return;
+      }
+
+      const groups = {};
+      events.forEach(ev => {
+        const key = formatMonthYear(ev.Race_Date);
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(ev);
+      });
+
+      container.innerHTML = Object.entries(groups).map(([monthLabel, list]) => `
+        <div>
+          <h2 class="text-xs font-extrabold uppercase tracking-widest text-zinc-400 mb-3 flex items-center gap-2">
+            <span>${monthLabel}</span>
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-surface-elevated border border-surface-border text-brand-500">${list.length}</span>
+          </h2>
+          <div class="space-y-3">
+            ${list.map(ev => {
+              const dm = getDayMonthParts(ev.Race_Date);
+              const dists = getEventDistances(ev);
+              return `
+                <div onclick="openRaceDetail('${ev.Event_ID}')" class="cursor-pointer bg-surface-card hover:bg-surface-elevated hover:border-brand-500/60 border border-surface-border rounded-2xl p-4 flex items-center gap-4 transition-all group">
+                  <div class="w-14 h-14 rounded-xl bg-brand-500 text-white flex flex-col items-center justify-center flex-shrink-0 shadow-md shadow-brand-500/20">
+                    <span class="text-[10px] font-extrabold tracking-wider text-orange-100">${dm.mon}</span>
+                    <span class="text-xl font-black leading-none mt-0.5">${dm.day}</span>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <h3 class="font-bold text-white group-hover:text-brand-400 transition text-sm sm:text-base truncate">${ev.Event_Name}</h3>
+                      <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border ${getStatusBadgeClass(ev.My_Status)}">${ev.My_Status || 'Bucket List'}</span>
+                    </div>
+                    <p class="text-xs text-zinc-400 mt-1">${ev.City}, ${ev.Country}${ev.Series ? ` · ${ev.Series}` : ''}</p>
+                    <div class="flex items-center gap-1.5 flex-wrap mt-2">
+                      ${dists.map(d => `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-surface-bg border border-surface-border text-zinc-200">${d}</span>`).join('')}
+                      ${ev.Landscape ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-md border ${getLandscapeBadgeClass(ev.Landscape)}">${ev.Landscape}</span>` : ''}
+                      ${ev.Reg_Open_Date ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">Reg Open: ${formatDateShort(ev.Reg_Open_Date)}</span>` : ''}
+                      ${ev.Reg_Close_Date ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-300 border border-zinc-700">Close: ${formatDateShort(ev.Reg_Close_Date)}</span>` : ''}
+                    </div>
+                  </div>
+                  <div class="hidden sm:block text-zinc-500 group-hover:text-brand-500 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    /**
+     * =========================================================================
+     * LIST VIEW
+     * =========================================================================
+     */
+    function renderListView() {
+      const container = document.getElementById('listContainer');
+      const events = getFilteredEvents();
+
+      if (events.length === 0) {
+        container.innerHTML = `<div class="col-span-full bg-surface-card rounded-2xl border border-surface-border p-10 text-center text-zinc-400 text-sm">ไม่พบงานวิ่งที่ตรงกับตัวกรอง</div>`;
+        return;
+      }
+
+      container.innerHTML = events.map(ev => {
+        const dists = getEventDistances(ev);
+        const hasCover = Boolean(ev.coverUrl);
+        return `
+          <article onclick="openRaceDetail('${ev.Event_ID}')" class="cursor-pointer bg-surface-card hover:bg-surface-elevated border border-surface-border hover:border-brand-500/60 rounded-2xl overflow-hidden flex flex-col justify-between transition-all group">
+            <!-- Cover Banner or Dark Gradient Placeholder -->
+            <div class="relative h-32 w-full overflow-hidden bg-gradient-to-br from-zinc-900 via-[#1b1410] to-brand-500/25 border-b border-surface-border">
+              ${hasCover ? `<img src="${ev.coverUrl}" alt="${ev.Event_Name}" class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-300" onerror="this.style.display='none'" />` : ''}
+              <div class="absolute inset-0 bg-gradient-to-t from-surface-card via-transparent to-transparent"></div>
+              <div class="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap">
+                ${ev.Landscape ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full backdrop-blur border ${getLandscapeBadgeClass(ev.Landscape)}">${ev.Landscape}</span>` : ''}
+                ${ev.Series ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/60 backdrop-blur border border-white/10 text-zinc-200">${ev.Series}</span>` : ''}
+              </div>
+              <div class="absolute top-3 right-3">
+                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full backdrop-blur border ${getStatusBadgeClass(ev.My_Status)}">${ev.My_Status || 'Bucket List'}</span>
+              </div>
+            </div>
+
+            <!-- Card Body -->
+            <div class="p-5 flex-1 flex flex-col justify-between">
+              <div>
+                <div class="text-xs font-extrabold text-brand-500 uppercase tracking-wide">${formatDateShort(ev.Race_Date)}</div>
+                <h3 class="font-bold text-white group-hover:text-brand-400 transition text-base leading-snug mt-1">${ev.Event_Name}</h3>
+                <p class="text-xs text-zinc-400 mt-1">${ev.City}, ${ev.Country}</p>
+
+                <div class="flex items-center gap-1.5 flex-wrap mt-3.5">
+                  ${dists.map(d => `<span class="text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-brand-500/15 text-brand-400 border border-brand-500/30">${d}</span>`).join('')}
+                </div>
+              </div>
+
+              <div class="mt-4 pt-3 border-t border-surface-border flex items-center justify-between gap-2 text-xs">
+                <span class="text-zinc-300 font-medium truncate" title="${ev.Price_Summary || ''}">${ev.Price_Summary || 'TBA'}</span>
+                <span class="font-bold text-white px-2 py-0.5 rounded bg-surface-bg border border-surface-border flex-shrink-0">${ev.Reg_Type || 'FCFS'}</span>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    /**
+     * =========================================================================
+     * RACE DETAIL VIEW
+     * =========================================================================
+     */
+    function openRaceDetail(eventId, preferredDistance = null) {
+      const ev = state.events.find(e => e.Event_ID === eventId);
+      if (!ev) return;
+
+      if (state.currentView !== 'detail') {
+        state.previousView = state.currentView;
+      }
+      state.selectedEventId = eventId;
+
+      const gpxMap = getEventGpxMap(ev);
+      const availGpxDists = Object.keys(gpxMap);
+      const fallbackDists = getEventDistances(ev);
+      const distChoices = availGpxDists.length > 0 ? availGpxDists : fallbackDists;
+
+      state.selectedCourseDistance = (preferredDistance && distChoices.includes(preferredDistance))
+        ? preferredDistance
+        : (distChoices[0] || null);
+
+      switchView('detail');
+      renderDetailView();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderDetailView() {
+      const ev = state.events.find(e => e.Event_ID === state.selectedEventId);
+      if (!ev) return;
+
+      const benchmarks = state.benchmarks.filter(b => String(b.Event_ID) === String(ev.Event_ID));
+      const gpxMap = getEventGpxMap(ev);
+      const availGpxDists = DISTANCE_ORDER.filter(d => Boolean(gpxMap[d]));
+      const distChoices = availGpxDists.length > 0 ? availGpxDists : getEventDistances(ev);
+      const activeDist = state.selectedCourseDistance || distChoices[0] || '';
+      const mapBtnLabel = distChoices.length > 1
+        ? `View course on the map (${distChoices.length} ระยะ)`
+        : 'View course on the map';
+
+      const container = document.getElementById('detailContainer');
+      container.innerHTML = `
+        <!-- Back Button -->
+        <button onclick="switchView('${state.previousView}')" class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-zinc-400 hover:text-brand-500 mb-5 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          <span>Back to ${state.previousView.charAt(0).toUpperCase() + state.previousView.slice(1)}</span>
+        </button>
+
+        <!-- HERO SECTION -->
+        <div class="bg-surface-card rounded-3xl border border-surface-border overflow-hidden shadow-2xl">
+          ${ev.coverUrl ? `
+            <div class="relative h-44 sm:h-56 w-full bg-zinc-900">
+              <img src="${ev.coverUrl}" alt="${ev.Event_Name}" class="w-full h-full object-cover opacity-85" onerror="this.parentElement.style.display='none'" />
+              <div class="absolute inset-0 bg-gradient-to-t from-surface-card via-surface-card/30 to-transparent"></div>
+            </div>
+          ` : ''}
+
+          <div class="p-6 sm:p-8">
+            <div class="flex flex-wrap items-center gap-2 mb-3">
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full border ${getStatusBadgeClass(ev.My_Status)}">${ev.My_Status || 'Bucket List'}</span>
+              ${ev.Landscape ? `<span class="text-xs font-medium px-2.5 py-1 rounded-full border ${getLandscapeBadgeClass(ev.Landscape)}">${ev.Landscape}</span>` : ''}
+              ${ev.Course_Type ? `<span class="text-xs font-medium px-2.5 py-1 rounded-full bg-surface-elevated border border-surface-border text-zinc-300">${ev.Course_Type}</span>` : ''}
+              ${ev.Labels ? `<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">${ev.Labels}</span>` : ''}
+              ${ev.Series ? `<span class="text-xs font-medium px-2.5 py-1 rounded-full bg-surface-bg border border-surface-border text-zinc-400">${ev.Series}</span>` : ''}
+            </div>
+
+            <h1 class="text-2xl sm:text-3xl font-black text-white tracking-tight">${ev.Event_Name}</h1>
+            <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-400">
+              <span class="font-extrabold text-brand-500">${formatDateShort(ev.Race_Date)}</span>
+              <span>·</span>
+              <span class="text-zinc-200 font-medium">${ev.City}, ${ev.Country}</span>
+              ${ev.Organizer ? `<span>·</span><span>Organizer: <strong class="text-zinc-200">${ev.Organizer}</strong></span>` : ''}
+            </div>
+
+            <!-- Registration & Price Info + Action Buttons -->
+            <div class="mt-6 pt-5 border-t border-surface-border flex flex-wrap items-center justify-between gap-4">
+              <div class="text-xs text-zinc-400 space-y-1">
+                <div><span class="font-semibold text-zinc-200">Reg Type:</span> <span class="text-brand-400 font-bold">${ev.Reg_Type || 'FCFS'}</span> · <span class="font-semibold text-zinc-200">Fees:</span> ${ev.Price_Summary || 'TBA'}</div>
+                <div>Reg Open: <strong class="text-zinc-200">${formatDateShort(ev.Reg_Open_Date)}</strong> — Close: <strong class="text-zinc-200">${formatDateShort(ev.Reg_Close_Date)}</strong></div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2.5">
+                ${ev.Official_URL ? `
+                  <a href="${ev.Official_URL}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-surface-border bg-surface-elevated hover:border-zinc-500 text-white text-xs sm:text-sm font-bold transition">
+                    <span>Official Website</span>
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                  </a>
+                ` : ''}
+                ${ev.Reg_URL ? `
+                  <a href="${ev.Reg_URL}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-brand-500/40 bg-brand-500/15 hover:bg-brand-500/25 text-brand-400 text-xs sm:text-sm font-bold transition">
+                    <span>Register / Portal</span>
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                  </a>
+                ` : ''}
+                <button onclick="viewCourseOnMap('${ev.Event_ID}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-extrabold shadow-lg shadow-brand-500/25 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+                  <span>${mapBtnLabel}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ABOUT THIS RACE + RACE DAY CLIMATE -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
+          <div class="lg:col-span-2 bg-surface-card rounded-3xl border border-surface-border p-6">
+            <h2 class="text-lg font-extrabold text-white mb-2.5">About This Race</h2>
+            <p class="text-sm text-zinc-300 leading-relaxed">${ev.About_Race || 'ยังไม่มีคำอธิบายภาพรวมสำหรับงานนี้'}</p>
+          </div>
+
+          <div class="bg-surface-card rounded-3xl border border-surface-border p-6 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="text-lg font-extrabold text-white">Race Day Climate</h2>
+                <span class="text-base">🌤️</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div class="bg-surface-elevated border border-surface-border rounded-2xl p-3">
+                  <div class="text-[10px] text-zinc-400 font-semibold uppercase">Avg Temp</div>
+                  <div id="climateTemp" class="text-base font-black text-brand-500 mt-0.5">${ev.Avg_Temp_C ? `${ev.Avg_Temp_C}°C` : 'TBA'}</div>
+                </div>
+                <div class="bg-surface-elevated border border-surface-border rounded-2xl p-3">
+                  <div class="text-[10px] text-zinc-400 font-semibold uppercase">Humidity</div>
+                  <div id="climateHum" class="text-base font-black text-white mt-0.5">...</div>
+                </div>
+                <div class="bg-surface-elevated border border-surface-border rounded-2xl p-3">
+                  <div class="text-[10px] text-zinc-400 font-semibold uppercase">Rain Prob.</div>
+                  <div id="climateRain" class="text-base font-black text-white mt-0.5">...</div>
+                </div>
+                <div class="bg-surface-elevated border border-surface-border rounded-2xl p-3">
+                  <div class="text-[10px] text-zinc-400 font-semibold uppercase">Wind</div>
+                  <div id="climateWind" class="text-base font-black text-white mt-0.5">...</div>
+                </div>
+              </div>
+              <p class="text-xs text-zinc-300 leading-relaxed mt-3.5">${ev.Weather_Note || '—'}</p>
+            </div>
+            <p id="climateMeta" class="text-[10px] text-zinc-500 mt-3 pt-2.5 border-t border-surface-border">Loading 3-year morning history (Open-Meteo)...</p>
+          </div>
+        </div>
+
+        <!-- BENCHMARKS & TARGET PACE -->
+        <div class="bg-surface-card rounded-3xl border border-surface-border p-6 mt-6">
+          <div class="mb-4">
+            <h2 class="text-lg font-extrabold text-white">Benchmarks <span class="text-brand-500">& Target Pace</span></h2>
+            <p class="text-xs text-zinc-400 mt-0.5">สถิติเวลาอ้างอิง Top 100 และกลุ่มอายุ พร้อมคำนวณ Target Pace (min/km) อัตโนมัติ</p>
+          </div>
+          ${benchmarks.length === 0 ? `
+            <p class="text-sm text-zinc-400 bg-surface-elevated border border-surface-border rounded-2xl p-4">ยังไม่มีข้อมูลสถิติ Benchmarks สำหรับงานนี้</p>
+          ` : `
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr class="border-b border-surface-border text-zinc-400 text-[11px] uppercase tracking-wider">
+                    <th class="py-2.5 pr-4 font-bold">Year</th>
+                    <th class="py-2.5 pr-4 font-bold">Dist</th>
+                    <th class="py-2.5 pr-4 font-bold">Group</th>
+                    <th class="py-2.5 pr-4 font-bold">Top 100 (Pace)</th>
+                    <th class="py-2.5 pr-4 font-bold">Top AG (Pace)</th>
+                    <th class="py-2.5 font-bold">Note</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-surface-border">
+                  ${benchmarks.map(b => {
+                    const p100 = calcPace(b.Top100_Time, b.Distance);
+                    const pAG = calcPace(b.TopAG_Time, b.Distance);
+                    return `
+                      <tr class="hover:bg-surface-elevated/60 transition">
+                        <td class="py-3 pr-4 font-semibold text-zinc-300">${b.Year || '—'}</td>
+                        <td class="py-3 pr-4"><span class="px-2 py-0.5 rounded-md bg-brand-500/15 border border-brand-500/30 text-brand-400 text-xs font-extrabold">${b.Distance}</span></td>
+                        <td class="py-3 pr-4 text-zinc-300">${b.Gender || '-'} · ${b.AG_Group || '-'}</td>
+                        <td class="py-3 pr-4 whitespace-nowrap">
+                          ${b.Top100_Time ? `<span class="font-bold text-white">${b.Top100_Time}</span> <span class="text-xs font-bold text-brand-500 ml-1">(${p100})</span>` : '<span class="text-zinc-600">—</span>'}
+                        </td>
+                        <td class="py-3 pr-4 whitespace-nowrap">
+                          ${b.TopAG_Time ? `<span class="font-bold text-emerald-400">${b.TopAG_Time}</span> <span class="text-[11px] text-zinc-400">${b.AG_Rank_Cutoff || ''}</span> <span class="text-xs font-semibold text-emerald-400 ml-1">(${pAG})</span>` : '<span class="text-zinc-600">—</span>'}
+                        </td>
+                        <td class="py-3 text-xs text-zinc-400 max-w-[240px]">${b.Note || '—'}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </div>
+
+        <!-- THE COURSE SECTION -->
+        <div class="bg-surface-card rounded-3xl border border-surface-border p-6 sm:p-8 mt-6">
+          <div class="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-surface-border">
+            <div>
+              <h2 class="text-xl font-black text-white">The <span class="text-brand-500">Course</span></h2>
+              <p class="text-xs text-zinc-400 mt-0.5">วิเคราะห์เส้นทางจากไฟล์ GPX จริง กราฟความชัน และบทวิเคราะห์จากไฟล์ Markdown</p>
+            </div>
+            <button onclick="viewCourseOnMap('${ev.Event_ID}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-extrabold shadow-lg shadow-brand-500/25 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+              <span>${mapBtnLabel}</span>
+            </button>
+          </div>
+
+          <!-- Distance Switcher Pills -->
+          ${distChoices.length > 0 ? `
+            <div class="flex items-center gap-2 mt-5 flex-wrap">
+              ${distChoices.map(d => `
+                <button onclick="selectDetailCourseDistance('${d}')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${d === activeDist ? 'bg-brand-500 text-white shadow-md shadow-brand-500/25' : 'bg-surface-elevated border border-surface-border text-zinc-300 hover:text-white'}">
+                  ${d}
+                </button>
+              `).join('')}
+            </div>
+
+            <!-- GPX KPI Row -->
+            <div id="courseKpiRow" class="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-5">
+              <div class="rounded-2xl bg-surface-elevated border border-surface-border p-3.5"><div class="text-[11px] text-zinc-400">GPX Distance</div><div class="text-base font-black text-white mt-0.5">...</div></div>
+              <div class="rounded-2xl bg-surface-elevated border border-surface-border p-3.5"><div class="text-[11px] text-zinc-400">Total Gain (D+)</div><div class="text-base font-black text-brand-500 mt-0.5">...</div></div>
+              <div class="rounded-2xl bg-surface-elevated border border-surface-border p-3.5"><div class="text-[11px] text-zinc-400">Min–Max Ele</div><div class="text-base font-black text-white mt-0.5">...</div></div>
+              <div class="rounded-2xl bg-surface-elevated border border-surface-border p-3.5"><div class="text-[11px] text-zinc-400">Steepest 300m</div><div class="text-base font-black text-white mt-0.5">...</div></div>
+              <div class="rounded-2xl bg-surface-elevated border border-surface-border p-3.5 col-span-2 sm:col-span-1"><div class="text-[11px] text-zinc-400">U-Turns</div><div class="text-base font-black text-white mt-0.5">...</div></div>
+            </div>
+
+            <!-- Elevation Profile Chart -->
+            <div class="mt-6">
+              <div class="flex items-center justify-between mb-2">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Elevation Profile (${activeDist})</h3>
+                <span id="gpxSourceLabel" class="text-[11px] text-zinc-500">Loading GPX...</span>
+              </div>
+              <div class="w-full h-56 sm:h-64 bg-surface-bg rounded-2xl border border-surface-border p-3">
+                <canvas id="elevationChart"></canvas>
+              </div>
+            </div>
+          ` : `<p class="text-sm text-zinc-400 mt-5">ยังไม่มีไฟล์ GPX สำหรับงานนี้</p>`}
+
+          <!-- Course_MD Rendered Markdown -->
+          <div class="mt-8 pt-6 border-t border-surface-border">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Course Analysis & Pacing Strategy</h3>
+              ${ev.Course_MD ? `<span class="text-[11px] font-mono text-zinc-500">${ev.Course_MD}</span>` : ''}
+            </div>
+            <div id="courseMarkdownContainer" class="md-content">
+              <p class="text-sm text-zinc-400">กำลังโหลดบทวิเคราะห์เส้นทาง...</p>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Async load: Open-Meteo Climate
+      loadClimateIntoDetail(ev);
+      // Async load: GPX & Elevation Chart
+      if (activeDist) loadGpxIntoDetail(ev, activeDist);
+      // Async load: Course_MD Markdown
+      loadMarkdownIntoDetail(ev);
+    }
+
+    async function loadClimateIntoDetail(ev) {
+      const humEl = document.getElementById('climateHum');
+      const rainEl = document.getElementById('climateRain');
+      const windEl = document.getElementById('climateWind');
+      const metaEl = document.getElementById('climateMeta');
+      const tempEl = document.getElementById('climateTemp');
+
+      const climate = await fetchHistoricalClimate(ev);
+      if (state.selectedEventId !== ev.Event_ID) return;
+
+      if (climate) {
+        if (!ev.Avg_Temp_C && tempEl) tempEl.textContent = climate.tempRange;
+        if (humEl) humEl.textContent = climate.humidity;
+        if (rainEl) rainEl.textContent = climate.rainProb;
+        if (windEl) windEl.textContent = climate.wind;
+        if (metaEl) metaEl.textContent = `Open-Meteo ${climate.yearsCount}-yr morning avg (04:00–09:00) · Hist: ${climate.tempRange}`;
+      } else {
+        if (humEl) humEl.textContent = '—';
+        if (rainEl) rainEl.textContent = '—';
+        if (windEl) windEl.textContent = '—';
+        if (metaEl) metaEl.textContent = 'Historical API unavailable (showing Sheet data)';
+      }
+    }
+
+    async function loadGpxIntoDetail(ev, distStr) {
+      const kpiRow = document.getElementById('courseKpiRow');
+      const srcLabel = document.getElementById('gpxSourceLabel');
+      try {
+        const parsed = await fetchOrLoadGpx(ev, distStr);
+        if (state.selectedEventId !== ev.Event_ID || state.selectedCourseDistance !== distStr) return;
+
+        if (kpiRow) {
+          kpiRow.innerHTML = `
+            <div class="rounded-2xl bg-surface-elevated border border-surface-border p-3.5">
+              <div class="text-[11px] text-zinc-400">GPX Distance</div>
+              <div class="text-base font-black text-white mt-0.5">${parsed.distanceKm} km</div>
+            </div>
+            <div class="rounded-2xl bg-surface-elevated border border-surface-border p-3.5">
+              <div class="text-[11px] text-zinc-400">Total Gain (D+)</div>
+              <div class="text-base font-black text-brand-500 mt-0.5">+${parsed.gainM} m</div>
+            </div>
+            <div class="rounded-2xl bg-surface-elevated border border-surface-border p-3.5">
+              <div class="text-[11px] text-zinc-400">Min–Max Ele</div>
+              <div class="text-base font-black text-white mt-0.5">${parsed.minEle}–${parsed.maxEle} m</div>
+            </div>
+            <div class="rounded-2xl bg-surface-elevated border border-surface-border p-3.5">
+              <div class="text-[11px] text-zinc-400">Steepest 300m</div>
+              <div class="text-base font-black text-white mt-0.5">${parsed.steepestGrade}% <span class="text-xs font-semibold text-zinc-400">@km ${parsed.steepestKm}</span></div>
+            </div>
+            <div class="rounded-2xl bg-surface-elevated border border-surface-border p-3.5 col-span-2 sm:col-span-1">
+              <div class="text-[11px] text-zinc-400">U-Turns</div>
+              <div class="text-base font-black text-white mt-0.5">~${parsed.uTurns} จุด</div>
+            </div>
+          `;
+        }
+        if (srcLabel) {
+          const gpxFile = getEventGpxMap(ev)[distStr];
+          srcLabel.textContent = (state.isLive && gpxFile) ? `Live GPX: ${gpxFile}` : `Demo Synthetic GPX · Avg Ele ${parsed.avgEle}m`;
+        }
+        renderElevationChart(parsed.chartLabels, parsed.chartValues);
+      } catch (err) {
+        if (srcLabel) srcLabel.textContent = `GPX Error: ${err.message}`;
+      }
+    }
+
+    async function loadMarkdownIntoDetail(ev) {
+      const mdContainer = document.getElementById('courseMarkdownContainer');
+      if (!mdContainer) return;
+      try {
+        const mdText = await fetchOrLoadMarkdown(ev);
+        if (state.selectedEventId !== ev.Event_ID) return;
+        if (!mdText) {
+          mdContainer.innerHTML = `<p class="text-sm text-zinc-400">ยังไม่มีไฟล์บทวิเคราะห์เส้นทาง (Course_MD) สำหรับงานนี้</p>`;
+          return;
+        }
+        mdContainer.innerHTML = marked.parse(mdText);
+      } catch (err) {
+        mdContainer.innerHTML = `<p class="text-sm text-red-400">ไม่สามารถโหลดไฟล์ Markdown ได้: ${err.message}</p>`;
+      }
+    }
+
+    function selectDetailCourseDistance(dist) {
+      state.selectedCourseDistance = dist;
+      renderDetailView();
+    }
+
+    function renderElevationChart(labels, values) {
+      const ctx = document.getElementById('elevationChart');
+      if (!ctx) return;
+      if (elevationChartInstance) elevationChartInstance.destroy();
+
+      const canvasCtx = ctx.getContext('2d');
+      const gradient = canvasCtx.createLinearGradient(0, 0, 0, 220);
+      gradient.addColorStop(0, 'rgba(255, 85, 0, 0.38)');
+      gradient.addColorStop(1, 'rgba(255, 85, 0, 0.02)');
+
+      elevationChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels.map(l => `${l} km`),
+          datasets: [{
+            label: 'Elevation (m)',
+            data: values,
+            borderColor: '#FF5500',
+            backgroundColor: gradient,
+            borderWidth: 2.2,
+            fill: true,
+            tension: 0.3,
+            pointRadius: 0,
+            pointHoverRadius: 5,
+            pointHoverBackgroundColor: '#FFFFFF',
+            pointHoverBorderColor: '#FF5500',
+            pointHoverBorderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#161616',
+              borderColor: '#2A2A2A',
+              borderWidth: 1,
+              titleColor: '#FFFFFF',
+              bodyColor: '#FF5500',
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                label: (c) => `Elevation: ${c.parsed.y} m`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: '#71717A', font: { size: 10 }, maxTicksLimit: 10 }
+            },
+            y: {
+              grid: { color: '#222222' },
+              ticks: {
+                color: '#71717A',
+                font: { size: 10 },
+                callback: v => `${v}m`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    /**
+     * =========================================================================
+     * VIEW SWITCHING, FILTERS & SETTINGS MODAL
+     * =========================================================================
+     */
+    function switchView(viewName) {
+      if (viewName !== 'map') {
+        stopRouteAnimation(false);
+      }
+      state.currentView = viewName;
+
+      ['map', 'calendar', 'list', 'detail'].forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.classList.toggle('hidden', v !== viewName);
+      });
+
+      document.getElementById('filterBar').classList.toggle('hidden', viewName === 'detail');
+
+      document.querySelectorAll('.view-tab').forEach(btn => {
+        const isActive = btn.dataset.view === viewName;
+        btn.classList.toggle('bg-brand-500', isActive);
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('shadow-sm', isActive);
+        btn.classList.toggle('text-zinc-400', !isActive);
+      });
+
+      if (viewName === 'map') {
+        initMap();
+        setTimeout(() => {
+          mapInstance.invalidateSize();
+          renderMapPins();
+          if (state.activeRouteOverlay) renderActiveCourseOnMap();
+        }, 60);
+      } else if (viewName === 'calendar') {
+        renderCalendarView();
+      } else if (viewName === 'list') {
+        renderListView();
+      }
+    }
+
+    function updateFilteredViews() {
+      const count = getFilteredEvents().length;
+      const badge = document.getElementById('raceCountBadge');
+      if (badge) badge.textContent = `${count} ${count === 1 ? 'race' : 'races'}`;
+
+      if (state.currentView === 'map') renderMapPins();
+      if (state.currentView === 'calendar') renderCalendarView();
+      if (state.currentView === 'list') renderListView();
+    }
+
+    function populateCountryFilter() {
+      const select = document.getElementById('filterCountry');
+      const currentVal = select.value;
+      select.innerHTML = `<option value="">All Countries</option>`;
+      const countries = [...new Set(state.events.map(e => e.Country).filter(Boolean))].sort();
+      countries.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        select.appendChild(opt);
+      });
+      select.value = currentVal;
+    }
+
+    function bindEvents() {
+      document.querySelectorAll('.view-tab').forEach(btn => {
+        btn.addEventListener('click', () => switchView(btn.dataset.view));
+      });
+
+      document.getElementById('brandHomeBtn').addEventListener('click', () => switchView('map'));
+      document.getElementById('refreshDataBtn').addEventListener('click', () => loadAppData(true));
+
+      // Settings Modal
+      const modal = document.getElementById('settingsModal');
+      const apiInput = document.getElementById('apiUrlInput');
+      const sheetsWarning = document.getElementById('sheetsUrlWarning');
+
+      const toggleSheetsWarning = () => {
+        if (sheetsWarning) {
+          sheetsWarning.classList.toggle('hidden', !isGoogleSheetsUrl(apiInput.value.trim()));
+        }
+      };
+
+      apiInput.addEventListener('input', toggleSheetsWarning);
+
+      document.getElementById('openSettingsBtn').addEventListener('click', () => {
+        apiInput.value = state.apiUrl;
+        toggleSheetsWarning();
+        modal.classList.remove('hidden');
+      });
+      document.getElementById('closeSettingsBtn').addEventListener('click', () => modal.classList.add('hidden'));
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.classList.add('hidden');
+      });
+
+      document.getElementById('saveApiBtn').addEventListener('click', () => {
+        const url = apiInput.value.trim();
+        state.apiUrl = url;
+        if (url) localStorage.setItem(STORAGE_KEY_API, url);
+        else localStorage.removeItem(STORAGE_KEY_API);
+        modal.classList.add('hidden');
+        loadAppData(true);
+      });
+
+      document.getElementById('resetDemoBtn').addEventListener('click', () => {
+        state.apiUrl = '';
+        localStorage.removeItem(STORAGE_KEY_API);
+        apiInput.value = '';
+        modal.classList.add('hidden');
+        loadAppData(true);
+      });
+
+      // Filters
+      document.getElementById('filterSearch').addEventListener('input', e => {
+        state.filters.search = e.target.value.trim();
+        updateFilteredViews();
+      });
+      document.getElementById('filterCountry').addEventListener('change', e => {
+        state.filters.country = e.target.value;
+        updateFilteredViews();
+      });
+      document.getElementById('filterDistance').addEventListener('change', e => {
+        state.filters.distance = e.target.value;
+        updateFilteredViews();
+      });
+      document.getElementById('filterLandscape').addEventListener('change', e => {
+        state.filters.landscape = e.target.value;
+        updateFilteredViews();
+      });
+      document.getElementById('filterRegType').addEventListener('change', e => {
+        state.filters.regType = e.target.value;
+        updateFilteredViews();
+      });
+      document.getElementById('filterStatus').addEventListener('change', e => {
+        state.filters.status = e.target.value;
+        updateFilteredViews();
+      });
+
+      document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+        state.filters = { search: '', country: '', distance: '', landscape: '', regType: '', status: '' };
+        ['filterSearch', 'filterCountry', 'filterDistance', 'filterLandscape', 'filterRegType', 'filterStatus']
+          .forEach(id => { document.getElementById(id).value = ''; });
+        updateFilteredViews();
+      });
+    }
+
+    window.addEventListener('load', () => {
+      bindEvents();
+      switchView('map');
+      loadAppData(false);
+    });
+  </script>
+</body>
+</html>
